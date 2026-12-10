@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from nucleus import IMAGE_KEY, UPDATE_KEY, VideoScene
+from nucleus import IMAGE_KEY, VideoScene
 from nucleus.async_job import JobError
 from nucleus.constants import (
     FRAME_RATE_KEY,
@@ -46,8 +46,7 @@ def video_scenes(dataset_video_module):
     scenes = [
         VideoScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
-    update = payload[UPDATE_KEY]
-    job = dataset_video_module.append(scenes, update=update)
+    job = dataset_video_module.append(scenes)
     job.sleep_until_complete()
     yield scenes
 
@@ -131,8 +130,7 @@ def test_video_scene_upload_async(dataset_video_scene):
         VideoScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
 
-    update = payload[UPDATE_KEY]
-    job = dataset_video_scene.append(scenes, update=update)
+    job = dataset_video_scene.append(scenes)
     job.sleep_until_complete()
     status = job.status()
 
@@ -163,8 +161,7 @@ def test_repeat_refid_video_scene_upload_async(dataset_video_scene):
     scenes = [
         VideoScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
-    update = payload[UPDATE_KEY]
-    job = dataset_video_scene.append(scenes, update=update)
+    job = dataset_video_scene.append(scenes)
 
     with pytest.raises(JobError):
         job.sleep_until_complete()
@@ -179,23 +176,9 @@ def test_invalid_url_video_scene_upload_async(dataset_video_scene):
     scenes = [
         VideoScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
-    update = payload[UPDATE_KEY]
-    job = dataset_video_scene.append(scenes, update=update)
+    job = dataset_video_scene.append(scenes)
     with pytest.raises(JobError):
         job.sleep_until_complete()
-
-
-@pytest.mark.integration
-def test_video_scene_upload_and_update(dataset_video_module, video_scenes):
-    job2 = dataset_video_module.append(video_scenes, update=True)
-    job2.sleep_until_complete()
-    status2 = job2.status()
-
-    expected2 = {
-        "job_id": job2.job_id,
-        "status": "Completed",
-    }
-    assert_partial_equality(expected2, status2)
 
 
 @pytest.mark.integration
@@ -205,7 +188,7 @@ def test_video_scene_metadata_update(dataset_video_module, video_scenes):
     additional_metadata = {"some_new_key": 123}
     dataset_video_module.update_scene_metadata(
         {scene_ref_id: additional_metadata}
-    )
+    ).sleep_until_complete()
     expected_new_metadata = {**scenes[0].metadata, **additional_metadata}
 
     updated_scene = dataset_video_module.get_scene(scene_ref_id)

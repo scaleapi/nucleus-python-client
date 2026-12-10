@@ -15,10 +15,16 @@ class ExportMetadataType(Enum):
     DATASET_ITEMS = "item"
 
 
+class MetadataUpdateMode(Enum):
+    MERGE = "merge"
+    REPLACE = "replace"
+
+
 class MetadataManager:
     """
     Helper class for managing metadata updates on a scene or dataset item.
-    Do not call directly, use the dataset class methods: `update_scene_metadata` or `update_item_metadata`
+    Do not call directly, use the dataset class methods: `update_scene_metadata`,
+    `update_item_metadata`, `replace_scene_metadata` or `replace_item_metadata`
     """
 
     def __init__(
@@ -27,20 +33,13 @@ class MetadataManager:
         client: "NucleusClient",
         raw_mappings: Dict[str, dict],
         level: ExportMetadataType,
-        asynchronous: bool,
+        mode: MetadataUpdateMode,
     ):
         self.dataset_id = dataset_id
         self._client = client
         self.raw_mappings = raw_mappings
         self.level = level
-        self.asynchronous = asynchronous
-
-        if len(self.raw_mappings) > 500 and not self.asynchronous:
-            raise ValueError(
-                "Number of items to update is too large to perform it synchronously. "
-                "Consider running the metadata_update with `asynchronous=True`, to avoid timeouts."
-            )
-
+        self.mode = mode
         self._payload = self._format_mappings()
 
     def _extract_camera_params(self, metadata: dict) -> Optional[CameraParams]:
@@ -62,21 +61,14 @@ class MetadataManager:
             payloads.append(payload)
         return payloads
 
-    def update(self):
-        payload = {"metadata": self._payload, "level": self.level.value}
-        is_async = int(self.asynchronous)
-        try:
-            resp = self._client.make_request(
-                payload=payload,
-                route=f"dataset/{self.dataset_id}/metadata?async={is_async}",
-            )
-            if self.asynchronous:
-                return AsyncJob.from_json(resp, self._client)
-            return resp
-        except Exception as e:  # pylint: disable=W0703
-            print(
-                "Failed to complete the request. If a timeout occurred, consider running the "
-                "metadata_update with `asynchronous=True`."
-            )
-            print(f"Request failed with:\n\n{e}")
-            return None
+    def start(self) -> AsyncJob:
+        payload = {
+            "metadata": self._payload,
+            "level": self.level.value,
+            "mode": self.mode.value,
+        }
+        resp = self._client.make_request(
+            payload=payload,
+            route=f"dataset/{self.dataset_id}/metadata?async=1",
+        )
+        return AsyncJob.from_json(resp, self._client)

@@ -110,7 +110,6 @@ def scene_category_dataset(CLIENT):
     job = ds.append(
         scenes,
         asynchronous=True,
-        update=TEST_VIDEO_SCENES_FOR_ANNOTATION["update"],
     )
     job.sleep_until_complete()
 

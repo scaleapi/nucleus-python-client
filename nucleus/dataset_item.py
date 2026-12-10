@@ -90,13 +90,10 @@ class DatasetItem:  # pylint: disable=R0902
           metadata.  If conflicting types are found, Nucleus will return an error
           during upload!
 
-          The recommended way of adding or updating existing metadata is to re-run
-          the ingestion (dataset.append) with update=True, which will replace any
-          existing metadata with whatever your new ingestion run uses. This will
-          delete any metadata keys that are not present in the new ingestion run.
-          We have a cache based on image_location that will skip the need for a
-          re-upload of the images, so your second ingestion will be faster than
-          your first.
+          To change the metadata of items that are already uploaded, use
+          :meth:`Dataset.update_item_metadata` to merge new keys into it, or
+          :meth:`Dataset.replace_item_metadata` to replace it. Re-uploading an
+          item with an existing reference ID doesn't change it.
 
           For 3D (sensor fusion) data, it is highly recommended to include
           camera intrinsics the metadata of your camera image items. Nucleus

@@ -17,7 +17,6 @@ from nucleus.constants import (
     REFERENCE_ID_KEY,
     SCENES_KEY,
     TYPE_KEY,
-    UPDATE_KEY,
     URL_KEY,
 )
 from nucleus.scene import flatten
@@ -59,9 +58,8 @@ def scenes_fixture(dataset_scene_module):
     scenes = [
         LidarScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
-    update = payload[UPDATE_KEY]
 
-    job = dataset_scene_module.append(scenes, update=update)
+    job = dataset_scene_module.append(scenes)
     job.sleep_until_complete()
     status = job.status()
 
@@ -298,32 +296,14 @@ def test_scene_add_frame():
 
 
 @pytest.mark.integration
-def test_scene_upload_and_update(dataset_scene_module, scenes_fixture):
-    update_scenes = scenes_fixture
-    for scene in update_scenes:
-        scene.metadata.update({"new_key": "new_value"})
-    job = dataset_scene_module.append(update_scenes, update=True)
-    job.sleep_until_complete()
-    status = job.status()
-
-    expected = {
-        "job_id": job.job_id,
-        "status": "Completed",
-        "job_type": "uploadLidarScene",
-    }
-    assert_partial_equality(expected, status)
-
-
-@pytest.mark.integration
 def test_scene_upload_async_item_dataset(dataset_non_scene):
     payload = TEST_LIDAR_SCENES
     scenes = [
         LidarScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
-    update = payload[UPDATE_KEY]
 
     with pytest.raises(Exception):
-        dataset_non_scene.append(scenes, update=update)
+        dataset_non_scene.append(scenes)
 
 
 @pytest.mark.integration
@@ -332,7 +312,7 @@ def test_scene_metadata_update(dataset_scene_module, scenes_fixture):
     additional_metadata = {"some_new_key": 123}
     dataset_scene_module.update_scene_metadata(
         {scene_ref_id: additional_metadata}
-    )
+    ).sleep_until_complete()
 
     expected_new_metadata = {
         **scenes_fixture[0].metadata,

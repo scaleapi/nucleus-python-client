@@ -586,12 +586,28 @@ def test_dataset_item_metadata_update(dataset):
         new_metadata[item.reference_id] = data
         expected_metadata[item.reference_id] = {**item.metadata, **data}
 
-    dataset.update_item_metadata(new_metadata)
+    dataset.update_item_metadata(new_metadata).sleep_until_complete()
     actual_metadata = {
         item.reference_id: item.metadata for item in dataset.items
     }
 
     assert actual_metadata == expected_metadata
+
+
+def test_dataset_item_metadata_replace(dataset):
+    items = make_dataset_items()
+    dataset.append(items).sleep_until_complete()
+
+    new_metadata = {
+        item.reference_id: {"a_new_key": 123} for item in dataset.items
+    }
+
+    dataset.replace_item_metadata(new_metadata).sleep_until_complete()
+    actual_metadata = {
+        item.reference_id: item.metadata for item in dataset.items
+    }
+
+    assert actual_metadata == new_metadata
 
 
 def test_dataset_item_iterator(dataset):

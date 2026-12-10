@@ -94,7 +94,6 @@ TEST_LIDAR_SCENES = {
             "metadata": {"test_meta_field": "test_meta_value"},
         },
     ],
-    "update": False,
 }
 
 TEST_VIDEO_SCENES = {
@@ -124,7 +123,6 @@ TEST_VIDEO_SCENES = {
             "metadata": {"timestamp": "1234", "weather": "rainy"},
         },
     ],
-    "update": False,
 }
 
 TEST_VIDEO_SCENES_REPEAT_REF_IDS = {
@@ -149,7 +147,6 @@ TEST_VIDEO_SCENES_REPEAT_REF_IDS = {
             "metadata": {"timestamp": "1234", "weather": "rainy"},
         },
     ],
-    "update": False,
 }
 
 TEST_VIDEO_SCENES_INVALID_URLS = {
@@ -184,7 +181,6 @@ TEST_VIDEO_SCENES_INVALID_URLS = {
             "metadata": {"timestamp": "1234", "weather": "rainy"},
         },
     ],
-    "update": False,
 }
 
 
@@ -211,7 +207,6 @@ TEST_VIDEO_SCENES_FOR_ANNOTATION = {
         }
         for i in range(5)
     ],
-    "update": False,
 }
 
 
