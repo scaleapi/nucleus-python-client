@@ -1,5 +1,6 @@
 import datetime
 import os
+import warnings
 from enum import Enum
 from multiprocessing import Pool
 from typing import (
@@ -89,7 +90,11 @@ from .deduplication import DeduplicationJob
 from .deprecation_warning import deprecated
 from .errors import NotFoundError, NucleusAPIError
 from .job import CustomerJobTypes, jobs_status_overview
-from .metadata_manager import ExportMetadataType, MetadataManager
+from .metadata_manager import (
+    ExportMetadataType,
+    MetadataManager,
+    MetadataUpdateMode,
+)
 from .payload_constructor import (
     construct_model_run_creation_payload,
     construct_taxonomy_payload,
@@ -120,6 +125,36 @@ class ObjectQueryType(str, Enum):
     FALSE_NEGATIVE = "false_negative"
     PREDICTIONS_ONLY = "predictions_only"
     GROUND_TRUTH_ONLY = "ground_truth_only"
+
+
+UPDATE_REFUSED_MESSAGE = (
+    "Uploads can't change existing items or scenes. To change metadata or an item's "
+    "camera_params, use Dataset.update_item_metadata / update_scene_metadata (merge) "
+    "or Dataset.replace_item_metadata / replace_scene_metadata (replace). To change "
+    "an item's image or a scene's content, delete it and upload it again."
+)
+
+
+def _refuse_update_flag(name: str, value: Optional[bool]) -> None:
+    if value:
+        raise ValueError(UPDATE_REFUSED_MESSAGE)
+    if value is not None:
+        warnings.warn(
+            f"The '{name}' parameter is deprecated and will be removed. Uploads only "
+            "add new items and scenes; reference IDs that already exist are ignored.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+
+
+def _warn_metadata_asynchronous_ignored(asynchronous: Optional[bool]) -> None:
+    if asynchronous is not None:
+        warnings.warn(
+            "The 'asynchronous' parameter is deprecated and ignored. Metadata "
+            "updates always run as a background job.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
 
 
 class Dataset:
@@ -627,7 +662,7 @@ class Dataset:
         items: Union[
             Sequence[DatasetItem], Sequence[LidarScene], Sequence[VideoScene]
         ],
-        update: bool = False,
+        update: Optional[bool] = None,
         local_files_per_upload_request: int = 10,
         asynchronous: Optional[bool] = None,
         batch_size: Optional[int] = None,
@@ -636,6 +671,12 @@ class Dataset:
 
         All uploads are processed asynchronously via the async pipeline, which
         handles phash computation, image optimization, and NLS search indexing.
+
+        Items and scenes whose reference ID already exists in the dataset are
+        ignored. To change metadata, use :meth:`update_item_metadata`,
+        :meth:`update_scene_metadata`, :meth:`replace_item_metadata` or
+        :meth:`replace_scene_metadata`. To change an item's image or a scene's
+        content, delete it and upload it again.
 
         .. note::
             Datasets can only accept one of DatasetItems or Scenes, never both.
@@ -677,8 +718,7 @@ class Dataset:
                     Sequence[:class:`VideoScene`]\
                 ]\
             ): List of items or scenes to upload.
-            update: Whether or not to overwrite metadata on reference ID collision.
-              Default is False.
+            update: Deprecated. ``True`` raises ``ValueError``; ``False`` is ignored.
             local_files_per_upload_request: Optional; default is 10. We recommend
                 lowering this if you encounter timeouts when uploading local files.
             asynchronous: Deprecated, ignored. All uploads are now async.
@@ -686,8 +726,7 @@ class Dataset:
         Returns:
             :class:`AsyncJob`
         """
-        import warnings
-
+        _refuse_update_flag("update", update)
         if asynchronous is not None:
             warnings.warn(
                 "The 'asynchronous' parameter is deprecated and ignored. "
@@ -718,9 +757,9 @@ class Dataset:
                 "You must append either DatasetItems or Scenes to the dataset."
             )
         if lidar_scenes:
-            return self._append_scenes(lidar_scenes, update)
+            return self._append_scenes(lidar_scenes)
         if video_scenes:
-            return self._append_video_scenes(video_scenes, update)
+            return self._append_video_scenes(video_scenes)
 
         if not dataset_items:
             raise ValueError("Must provide at least one item to append.")
@@ -744,7 +783,6 @@ class Dataset:
         if local_items:
             return self._upload_local_items_async(
                 local_items,
-                update=update,
                 local_files_per_upload_request=local_files_per_upload_request,
             )
 
@@ -753,10 +791,7 @@ class Dataset:
             remote_items, self.id, self._client
         )
         response = self._client.make_request(
-            payload={
-                REQUEST_ID_KEY: request_id,
-                UPDATE_KEY: update,
-            },
+            payload={REQUEST_ID_KEY: request_id},
             route=f"dataset/{self.id}/append?async=1",
         )
         return AsyncJob.from_json(response, self._client)
@@ -764,7 +799,6 @@ class Dataset:
     def _append_scenes(
         self,
         scenes: List[LidarScene],
-        update: Optional[bool] = False,
     ) -> AsyncJob:
         if not self.is_scene:
             raise ValueError(
@@ -782,7 +816,7 @@ class Dataset:
             scenes, self.id, self._client
         )
         response = self._client.make_request(
-            payload={REQUEST_ID_KEY: request_id, UPDATE_KEY: update},
+            payload={REQUEST_ID_KEY: request_id},
             route=f"{self.id}/upload_scenes?async=1",
         )
         return AsyncJob.from_json(response, self._client)
@@ -790,7 +824,6 @@ class Dataset:
     def _append_video_scenes(
         self,
         scenes: List[VideoScene],
-        update: Optional[bool] = False,
     ) -> AsyncJob:
         if not self.is_scene:
             raise ValueError(
@@ -809,7 +842,7 @@ class Dataset:
             scenes, self.id, self._client
         )
         response = self._client.make_request(
-            payload={REQUEST_ID_KEY: request_id, UPDATE_KEY: update},
+            payload={REQUEST_ID_KEY: request_id},
             route=f"{self.id}/upload_video_scenes?async=1",
         )
         return AsyncJob.from_json(response, self._client)
@@ -2304,7 +2337,6 @@ class Dataset:
     def _upload_local_items_async(
         self,
         dataset_items: List[DatasetItem],
-        update: bool = False,
         local_files_per_upload_request: int = 10,
     ) -> AsyncJob:
         """Uploads local image files to the async pipeline via multipart/form-data.
@@ -2318,7 +2350,6 @@ class Dataset:
         uploader = DatasetItemUploader(self.id, self._client)
         responses = uploader.upload_local_async(
             dataset_items=dataset_items,
-            update=update,
             local_files_per_upload_request=local_files_per_upload_request,
         )
         # Wait for all batch jobs except the last, then return the last
@@ -2328,59 +2359,113 @@ class Dataset:
         return jobs[-1]
 
     def update_scene_metadata(
-        self, mapping: Dict[str, dict], asynchronous: bool = False
-    ):
-        """
-        Update (merge) scene metadata for each reference_id given in the mapping.
-        The backend will join the specified mapping metadata to the existing metadata.
-        If there is a key-collision, the value given in the mapping will take precedence.
+        self, mapping: Dict[str, dict], asynchronous: Optional[bool] = None
+    ) -> AsyncJob:
+        """Merges metadata into each scene in the mapping, as a background job.
 
-        :param mapping: Key-value mapping of ``<reference_id>: <metadata>``.
-        :param asynchronous: If True, run the update as a background job.
+        Keys in the mapping are added or overwrite existing values; other keys
+        are kept. To remove keys, use :meth:`replace_scene_metadata`.
 
-        :returns: A dictionary outlining success or failures.
+        Parameters:
+            mapping: ``{reference_id: metadata}``.
+            asynchronous: Deprecated, ignored. Updates always run as a background job.
+
+        Returns:
+            :class:`AsyncJob`. Call ``job.sleep_until_complete()`` to wait for it.
 
         Examples::
 
             >>> mapping = {"scene_ref_1": {"new_key": "foo"}, "scene_ref_2": {"some_value": 123}}
-            >>> dataset.update_scene_metadata(mapping)
+            >>> dataset.update_scene_metadata(mapping).sleep_until_complete()
         """
-        mm = MetadataManager(
+        _warn_metadata_asynchronous_ignored(asynchronous)
+        return MetadataManager(
             self.id,
             self._client,
             mapping,
             ExportMetadataType.SCENES,
-            asynchronous,
-        )
-        return mm.update()
+            MetadataUpdateMode.MERGE,
+        ).start()
+
+    def replace_scene_metadata(self, mapping: Dict[str, dict]) -> AsyncJob:
+        """Replaces the metadata of each scene in the mapping, as a background job.
+
+        Each scene's metadata becomes exactly what the mapping gives; keys that
+        aren't sent are removed. To keep other keys, use :meth:`update_scene_metadata`.
+
+        Parameters:
+            mapping: ``{reference_id: metadata}``.
+
+        Returns:
+            :class:`AsyncJob`. Call ``job.sleep_until_complete()`` to wait for it.
+
+        Examples::
+
+            >>> dataset.replace_scene_metadata({"scene_ref_1": {"weather": "rain"}}).sleep_until_complete()
+        """
+        return MetadataManager(
+            self.id,
+            self._client,
+            mapping,
+            ExportMetadataType.SCENES,
+            MetadataUpdateMode.REPLACE,
+        ).start()
 
     def update_item_metadata(
-        self, mapping: Dict[str, dict], asynchronous: bool = False
-    ):
-        """Update (merge) dataset item metadata for each reference_id given in the mapping.
+        self, mapping: Dict[str, dict], asynchronous: Optional[bool] = None
+    ) -> AsyncJob:
+        """Merges metadata into each dataset item in the mapping, as a background job.
 
-        The backend will join the specified mapping metadata to the existing metadata.
-        If there is a key-collision, the value given in the mapping will take precedence.
-        This method may also be used to update ``camera_params`` for items by including
-        the key in the metadata dict.
+        Keys in the mapping are added or overwrite existing values; other keys
+        are kept. To remove keys, use :meth:`replace_item_metadata`. Include
+        ``camera_params`` in an item's metadata to update its camera parameters.
 
-        :param mapping: Dict mapping reference_id to metadata dict.
-        :param asynchronous: If True, run the update as a background job.
-        :returns: A dictionary outlining success or failures.
+        Parameters:
+            mapping: ``{reference_id: metadata}``.
+            asynchronous: Deprecated, ignored. Updates always run as a background job.
+
+        Returns:
+            :class:`AsyncJob`. Call ``job.sleep_until_complete()`` to wait for it.
 
         Examples::
 
             >>> mapping = {"item_ref_1": {"new_key": "foo"}, "item_ref_2": {"some_value": 123, "camera_params": {...}}}
-            >>> dataset.update_item_metadata(mapping)
+            >>> dataset.update_item_metadata(mapping).sleep_until_complete()
         """
-        mm = MetadataManager(
+        _warn_metadata_asynchronous_ignored(asynchronous)
+        return MetadataManager(
             self.id,
             self._client,
             mapping,
             ExportMetadataType.DATASET_ITEMS,
-            asynchronous,
-        )
-        return mm.update()
+            MetadataUpdateMode.MERGE,
+        ).start()
+
+    def replace_item_metadata(self, mapping: Dict[str, dict]) -> AsyncJob:
+        """Replaces the metadata of each dataset item in the mapping, as a background job.
+
+        Each item's metadata becomes exactly what the mapping gives; keys that
+        aren't sent are removed. To keep other keys, use :meth:`update_item_metadata`.
+        Include ``camera_params`` in an item's metadata to update its camera
+        parameters, as with :meth:`update_item_metadata`.
+
+        Parameters:
+            mapping: ``{reference_id: metadata}``.
+
+        Returns:
+            :class:`AsyncJob`. Call ``job.sleep_until_complete()`` to wait for it.
+
+        Examples::
+
+            >>> dataset.replace_item_metadata({"item_ref_1": {"weather": "rain"}}).sleep_until_complete()
+        """
+        return MetadataManager(
+            self.id,
+            self._client,
+            mapping,
+            ExportMetadataType.DATASET_ITEMS,
+            MetadataUpdateMode.REPLACE,
+        ).start()
 
     def query_items(self, query: str) -> Iterable[DatasetItem]:
         """
@@ -2539,12 +2624,12 @@ class Dataset:
         privacy_mode_proxy: str = "",
         allowed_file_types: Tuple[str, ...] = ("png", "jpg", "jpeg"),
         skip_size_warning: bool = False,
-        update_items: bool = False,
+        update_items: Optional[bool] = None,
     ) -> Optional[AsyncJob]:
         """
         Update dataset by recursively crawling through a directory.
         A DatasetItem will be created for each unique image found.
-        The existing items are skipped or updated depending on update_items param
+        Images whose reference ID already exists in the dataset are skipped.
 
         Args:
             dirname: Where to look for image files, recursively
@@ -2553,7 +2638,7 @@ class Dataset:
                 The proxy should work based on the relative path of the images in the directory.
             allowed_file_types: Which file type extensions to search for, ie: ('jpg', 'png')
             skip_size_warning: If False, it will throw an error if the script globs more than 500 images. This is a safety check in case the dirname has a typo, and grabs too much data.
-            update_items: Whether to update items in existing dataset
+            update_items: Deprecated. ``True`` raises ``ValueError``; ``False`` is ignored.
 
         Returns:
             An :class:`AsyncJob` tracking the upload, or ``None`` if no items were
@@ -2562,6 +2647,7 @@ class Dataset:
             to surface any upload errors.
         """
 
+        _refuse_update_flag("update_items", update_items)
         # fetch dataset use_privacy_mode for existence check
         if self.use_privacy_mode:
             assert (
@@ -2586,7 +2672,7 @@ class Dataset:
                     f"Found over {GLOB_SIZE_THRESHOLD_CHECK} items in {dirname}. If this is intended,"
                     f" set skip_size_warning=True when calling this function."
                 )
-            return self.append(items, update=update_items)
+            return self.append(items)
 
         else:
             print(f"Did not find any items in {dirname}.")
