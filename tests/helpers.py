@@ -844,7 +844,21 @@ def unique_name(prefix: str) -> str:
     return f"{prefix} {get_uuid()}"
 
 
-JOB_TIMEOUT_SECONDS = 15 * 60
+# Under CircleCI's 10-minute no-output limit, so a stuck job fails its own test
+# instead of getting the whole parallel run killed.
+JOB_TIMEOUT_SECONDS = 8 * 60
+SEARCH_INDEX_TIMEOUT_SECONDS = 3 * 60
+
+
+def wait_until(
+    check: Callable,
+    timeout_seconds: float = SEARCH_INDEX_TIMEOUT_SECONDS,
+    interval_seconds: float = JOB_POLLING_INTERVAL,
+):
+    deadline = time.monotonic() + timeout_seconds
+    while not (result := check()) and time.monotonic() < deadline:
+        time.sleep(interval_seconds)
+    return result
 
 
 def wait_for_job(

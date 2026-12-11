@@ -1,9 +1,9 @@
 import time
 
-import pytest
 from click.testing import CliRunner
 
 from cli.datasets import datasets, delete_dataset, list_datasets
+from tests.helpers import unique_name
 
 
 def test_invoke_dataset_outputs_list(module_scope_datasets):
@@ -22,21 +22,30 @@ def test_invoke_dataset_list(module_scope_datasets):
         assert dataset.id in result.output
 
 
-@pytest.mark.xfail(
-    reason="Dataset delete is flaky -> The deleted dataset still shows up."
-)
-def test_invoke_dataset_delete(CLIENT, module_scope_datasets, cleanup):
-    dataset_name = "[PyTest] To delete"
+def test_invoke_dataset_delete(CLIENT, cleanup):
     dataset = cleanup.dataset(
-        CLIENT.create_dataset(dataset_name, is_scene=False)
+        CLIENT.create_dataset(
+            unique_name("[PyTest] To delete"), is_scene=False
+        )
     )
     runner = CliRunner()
+    # Rich folds table cells at the console width; keep ids on one line.
+    wide = {"COLUMNS": "500"}
+    listed = runner.invoke(list_datasets, env=wide)  # type:ignore
+    assert dataset.id in listed.output
+
+    cleanup.forget(dataset)
     result = runner.invoke(delete_dataset, ["--id", str(dataset.id)], input="DELETE")  # type: ignore
     assert result.exception is None
     assert result.exit_code == 0
-    # NOTE: Takes a bit of time to delete -> Sleep
-    time.sleep(2)
-    list_result = runner.invoke(list_datasets)  # type:ignore
+
+    # Deletion is eventually consistent -> poll until the dataset is gone
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        list_result = runner.invoke(list_datasets, env=wide)  # type:ignore
+        if dataset.id not in list_result.output:
+            break
+        time.sleep(2)
     assert dataset.id not in list_result.output
 
 

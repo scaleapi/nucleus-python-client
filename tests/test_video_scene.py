@@ -203,8 +203,10 @@ def test_video_scene_metadata_update(dataset_video_scene):
     wait_for_job(dataset_video_scene.append(scenes))
     scene_ref_id = scenes[0].reference_id
     additional_metadata = {"some_new_key": 123}
-    dataset_video_scene.update_scene_metadata(
-        {scene_ref_id: additional_metadata}
+    wait_for_job(
+        dataset_video_scene.update_scene_metadata(
+            {scene_ref_id: additional_metadata}, asynchronous=True
+        )
     )
     expected_new_metadata = {**scenes[0].metadata, **additional_metadata}
 

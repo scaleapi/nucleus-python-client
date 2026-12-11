@@ -42,9 +42,6 @@ def test_scenario_test_metric_creation(CLIENT, annotations, scenario_test):
     assert scenario_test_metric in criteria
 
 
-@pytest.mark.xfail(
-    reason="Race-condition with other tests and __post_init__ pattern. Need to refactor."
-)
 def test_list_scenario_test(CLIENT, test_slice, annotations, cleanup):
     test_name = "scenario_test_" + get_uuid()  # use uuid to make unique
 
@@ -62,7 +59,10 @@ def test_list_scenario_test(CLIENT, test_slice, annotations, cleanup):
         isinstance(scenario_test, ScenarioTest)
         for scenario_test in scenario_tests
     )
-    assert scenario_test in scenario_tests
+    listed = {st.id: st for st in scenario_tests}
+    assert scenario_test.id in listed
+    assert listed[scenario_test.id].name == test_name
+    assert listed[scenario_test.id].slice_id == test_slice.id
 
 
 def test_scenario_test_get_dataset_items(

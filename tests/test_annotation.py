@@ -822,6 +822,7 @@ def test_multicategory_gt_deletion(dataset):
     assert job_status["job_id"] == job.job_id
 
 
+@pytest.mark.skip(reason="Reads Elasticsearch, whose sync can lag by hours")
 @pytest.mark.integration
 def test_default_category_gt_upload_async(dataset):
     annotation = CategoryAnnotation.from_json(

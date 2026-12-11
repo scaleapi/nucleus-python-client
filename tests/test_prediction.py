@@ -680,6 +680,7 @@ def test_mixed_pred_upload(model_run: ModelRun):
     )
 
 
+@pytest.mark.skip(reason="Reads Elasticsearch, whose sync can lag by hours")
 @pytest.mark.integration
 def test_mixed_pred_upload_async(model_run: ModelRun):
     prediction_semseg = SegmentationPrediction.from_json(
@@ -709,6 +710,7 @@ def test_mixed_pred_upload_async(model_run: ModelRun):
     assert status["job_progress"] == "1.00"
 
 
+@pytest.mark.skip(reason="Reads Elasticsearch, whose sync can lag by hours")
 @pytest.mark.integration
 def test_mixed_pred_upload_async_with_error(model_run: ModelRun):
     prediction_semseg = SegmentationPrediction.from_json(
@@ -742,6 +744,7 @@ def test_mixed_pred_upload_async_with_error(model_run: ModelRun):
     assert prediction_bbox.reference_id in str(job.errors())
 
 
+@pytest.mark.skip(reason="Reads Elasticsearch, whose sync can lag by hours")
 @pytest.mark.integration
 def test_default_category_pred_upload_async(model_run: ModelRun):
     prediction_default_category = CategoryPrediction.from_json(
@@ -788,6 +791,7 @@ def test_non_existent_taxonomy_category_pred_upload_async(model_run: ModelRun):
     assert status["job_progress"] == "0.00"
 
 
+@pytest.mark.skip(reason="Reads Elasticsearch, whose sync can lag by hours")
 @pytest.mark.integration
 def test_box_pred_upload_embedding_async(CLIENT, model_run):
     prediction = BoxPrediction(**TEST_BOX_PREDICTIONS_EMBEDDINGS[0])

@@ -434,6 +434,7 @@ def test_raises_error_for_duplicate():
     )
 
 
+@pytest.mark.skip(reason="Reads Elasticsearch, whose sync can lag by hours")
 @pytest.mark.integration
 def test_annotate_async(dataset: Dataset):
     wait_for_job(dataset.append(make_dataset_items()))
@@ -458,6 +459,7 @@ def test_annotate_async(dataset: Dataset):
     assert_partial_equality(expected, status)
 
 
+@pytest.mark.skip(reason="Reads Elasticsearch, whose sync can lag by hours")
 @pytest.mark.integration
 def test_annotate_async_with_error(dataset: Dataset):
     wait_for_job(dataset.append(make_dataset_items()))
@@ -598,7 +600,7 @@ def test_dataset_item_metadata_update(dataset):
         new_metadata[item.reference_id] = data
         expected_metadata[item.reference_id] = {**item.metadata, **data}
 
-    dataset.update_item_metadata(new_metadata)
+    wait_for_job(dataset.update_item_metadata(new_metadata, asynchronous=True))
     actual_metadata = {
         item.reference_id: item.metadata for item in dataset.items
     }
@@ -637,6 +639,7 @@ def test_dataset_get_object_indexing_status(CLIENT):
     assert "image_count" not in resp
 
 
+@pytest.mark.skip(reason="Reads Elasticsearch, whose sync can lag by hours")
 @pytest.mark.integration
 def test_query(CLIENT):
     dataset = Dataset(DATASET_WITH_EMBEDDINGS, CLIENT)
@@ -692,6 +695,7 @@ def test_create_update_dataset_from_dir(CLIENT, cleanup):
         reference_ids.remove(dataset_item.reference_id)
 
 
+@pytest.mark.skip(reason="Reads Elasticsearch, whose sync can lag by hours")
 @pytest.mark.integration
 def test_dataset_export_class_labels(dataset):
     wait_for_job(dataset.append(make_dataset_items()))
