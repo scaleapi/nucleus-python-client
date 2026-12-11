@@ -13,12 +13,14 @@ from .helpers import (
     TEST_IMG_URLS,
     TEST_INDEX_EMBEDDINGS_FILE,
     reference_id_from_url,
+    unique_name,
+    wait_for_job,
 )
 
 
 @pytest.fixture()
-def dataset(CLIENT):
-    ds = CLIENT.create_dataset(TEST_DATASET_NAME)
+def dataset(CLIENT, cleanup):
+    ds = cleanup.dataset(CLIENT.create_dataset(unique_name(TEST_DATASET_NAME)))
     ds_items = []
     for url in TEST_IMG_URLS:
         ds_items.append(
@@ -29,7 +31,7 @@ def dataset(CLIENT):
         )
 
     job = ds.append(ds_items)
-    job.sleep_until_complete()
+    wait_for_job(job)
     yield ds
 
 
@@ -80,7 +82,7 @@ def test_create_custom_index(dataset):
     assert JOB_ID_KEY in job_status_response
     assert MESSAGE_KEY in job_status_response
 
-    job.sleep_until_complete()
+    wait_for_job(job)
 
 
 @pytest.mark.integration
@@ -94,7 +96,7 @@ def test_create_and_delete_custom_index(dataset):
     # Starts custom indexing job
     signed_embeddings_url = TEST_INDEX_EMBEDDINGS_FILE
     job = dataset.create_custom_index([signed_embeddings_url], embedding_dim=3)
-    job.sleep_until_complete()
+    wait_for_job(job)
 
     resp = dataset.set_primary_index(image=True, custom=True)
     assert resp["success"]
@@ -105,6 +107,6 @@ def test_create_and_delete_custom_index(dataset):
 @pytest.mark.skip(reason="Times out consistently")
 def test_generate_image_index_integration(dataset):
     job = dataset.create_image_index()
-    job.sleep_until_complete()
+    wait_for_job(job)
     job.status()
     assert job.job_last_known_status == "Completed"
