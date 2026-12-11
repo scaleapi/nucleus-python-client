@@ -25,9 +25,11 @@ def test_invoke_dataset_list(module_scope_datasets):
 @pytest.mark.xfail(
     reason="Dataset delete is flaky -> The deleted dataset still shows up."
 )
-def test_invoke_dataset_delete(CLIENT, module_scope_datasets):
+def test_invoke_dataset_delete(CLIENT, module_scope_datasets, cleanup):
     dataset_name = "[PyTest] To delete"
-    dataset = CLIENT.create_dataset(dataset_name, is_scene=False)
+    dataset = cleanup.dataset(
+        CLIENT.create_dataset(dataset_name, is_scene=False)
+    )
     runner = CliRunner()
     result = runner.invoke(delete_dataset, ["--id", str(dataset.id)], input="DELETE")  # type: ignore
     assert result.exception is None

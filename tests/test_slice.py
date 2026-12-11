@@ -18,6 +18,7 @@ from .helpers import (
     TEST_PROJECT_ID,
     TEST_SLICE_NAME,
     get_uuid,
+    unique_name,
 )
 
 
@@ -26,7 +27,7 @@ def slc(CLIENT, dataset):
     slice_ref_ids = [item.reference_id for item in dataset.items[:1]]
     # Slice creation
     slc = dataset.create_slice(
-        name=TEST_SLICE_NAME,
+        name=unique_name(TEST_SLICE_NAME),
         reference_ids=slice_ref_ids,
     )
 
@@ -41,8 +42,9 @@ def test_slice_create_and_delete_and_list(dataset: Dataset):
     ds_items = dataset.items
 
     # Slice creation
+    slice_name = unique_name(TEST_SLICE_NAME)
     slc = dataset.create_slice(
-        name=TEST_SLICE_NAME,
+        name=slice_name,
         reference_ids=[item.reference_id for item in ds_items[:2]],
     )
 
@@ -50,7 +52,7 @@ def test_slice_create_and_delete_and_list(dataset: Dataset):
     assert len(dataset_slices) == 1
     assert slc.id == dataset_slices[0]
 
-    assert slc.name == TEST_SLICE_NAME
+    assert slc.name == slice_name
     assert slc.dataset_id == dataset.id
 
     assert {item.reference_id for item in slc.dataset_items()} == {
@@ -58,7 +60,7 @@ def test_slice_create_and_delete_and_list(dataset: Dataset):
     }
 
     response = slc.info()
-    assert response["name"] == TEST_SLICE_NAME
+    assert response["name"] == slice_name
     assert response["slice_id"] == slc.slice_id
     assert response["dataset_id"] == dataset.id
 
@@ -75,7 +77,7 @@ def test_slice_create_and_export(dataset):
     ]
     # Slice creation
     slc = dataset.create_slice(
-        name=TEST_SLICE_NAME,
+        name=unique_name(TEST_SLICE_NAME),
         reference_ids=slice_ref_ids,
     )
 
@@ -121,7 +123,7 @@ def test_slice_export_class_labels(dataset):
     ]
     # Slice creation
     slc = dataset.create_slice(
-        name=TEST_SLICE_NAME,
+        name=unique_name(TEST_SLICE_NAME),
         reference_ids=slice_ref_ids,
     )
 
@@ -178,7 +180,7 @@ def test_slice_append(dataset):
 
     # Slice creation
     slc = dataset.create_slice(
-        name=TEST_SLICE_NAME,
+        name=unique_name(TEST_SLICE_NAME),
         reference_ids=[ds_items[0].reference_id],
     )
 
@@ -200,7 +202,7 @@ def test_slice_send_to_labeling(dataset):
 
     # Slice creation
     slc = dataset.create_slice(
-        name=(TEST_SLICE_NAME + get_uuid()),
+        name=(unique_name(TEST_SLICE_NAME + get_uuid())),
         reference_ids=[ds_items[0].reference_id, ds_items[1].reference_id],
     )
 
@@ -218,7 +220,7 @@ def test_slice_export_raw_items(dataset: Dataset):
 
     # Slice creation
     slc = dataset.create_slice(
-        name=(TEST_SLICE_NAME + "-raw-export"),
+        name=(unique_name(TEST_SLICE_NAME + "-raw-export")),
         reference_ids=[ds_items[0].reference_id],
     )
 
@@ -235,7 +237,7 @@ def test_slice_export_raw_items(dataset: Dataset):
 def test_slice_dataset_item_iterator(dataset):
     all_items = dataset.items
     test_slice = dataset.create_slice(
-        name=TEST_SLICE_NAME + get_uuid(),
+        name=unique_name(TEST_SLICE_NAME + get_uuid()),
         reference_ids=[item.reference_id for item in all_items[:1]],
     )
     expected_items = {

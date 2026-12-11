@@ -1,10 +1,20 @@
 import math
 import os
+import time
 import uuid
 from pathlib import Path
-from typing import List
+from typing import Callable, List, Tuple
 
 from nucleus import BoxAnnotation, BoxPrediction, Dataset, DatasetItem, Model
+from nucleus.async_job import (
+    JOB_ERROR_PREFIX,
+    JOB_ERROR_STATES,
+    JOB_POLLING_INTERVAL,
+    AsyncJob,
+    JobError,
+    JobStatus,
+)
+from nucleus.errors import NucleusAPIError
 from nucleus.validate import ThresholdComparison
 
 PRESIGN_EXPIRY_SECONDS = 60 * 60 * 24 * 2  # 2 days
@@ -828,6 +838,92 @@ def assert_category_prediction_matches_dict(
 
 def get_uuid():
     return str(uuid.uuid4())[-N_UUID_CHARACTERS:]
+
+
+def unique_name(prefix: str) -> str:
+    return f"{prefix} {get_uuid()}"
+
+
+JOB_TIMEOUT_SECONDS = 15 * 60
+
+
+def wait_for_job(
+    job: AsyncJob, timeout_seconds: float = JOB_TIMEOUT_SECONDS
+) -> None:
+    deadline = time.monotonic() + timeout_seconds
+    while (status := job.status())["status"] in (
+        JobStatus.QUEUED,
+        JobStatus.RUNNING,
+    ):
+        if time.monotonic() > deadline:
+            raise TimeoutError(
+                f"Job {job.job_id} still running after {timeout_seconds}s"
+            )
+        time.sleep(JOB_POLLING_INTERVAL)
+    if status["status"] in JOB_ERROR_STATES or status["status"].startswith(
+        JOB_ERROR_PREFIX
+    ):
+        raise JobError(status, job)
+
+
+def get_or_create_external_eval_function(client, name: str, level):
+    """External eval functions are account-wide and the API cannot delete them,
+    so tests share one per name instead of creating their own."""
+    existing = client.validate.eval_functions.external_functions
+    if name not in existing:
+        try:
+            client.validate.create_external_eval_function(
+                name=name, level=level
+            )
+        except NucleusAPIError:
+            # A parallel run may have created it first.
+            pass
+        existing = client.validate.eval_functions.external_functions
+    return existing[name]
+
+
+class Cleanup:
+    """Deletes what a test created, newest first, when the test ends."""
+
+    def __init__(self, client):
+        self._client = client
+        self._deletes: List[Tuple[str, Callable[[], object]]] = []
+
+    def add(self, resource_id: str, delete: Callable[[], object]) -> None:
+        self._deletes.append((resource_id, delete))
+
+    def forget(self, resource) -> None:
+        """For a test whose subject is the delete itself."""
+        self._deletes = [d for d in self._deletes if d[0] != resource.id]
+
+    def dataset(self, dataset: Dataset) -> Dataset:
+        self.add(dataset.id, lambda: self._client.delete_dataset(dataset.id))
+        return dataset
+
+    def model(self, model: Model) -> Model:
+        self.add(model.id, lambda: self._client.delete_model(model.id))
+        return model
+
+    def scenario_test(self, scenario_test):
+        self.add(
+            scenario_test.id,
+            lambda: self._client.validate.delete_scenario_test(
+                scenario_test.id
+            ),
+        )
+        return scenario_test
+
+    def run(self) -> None:
+        errors: List[Exception] = []
+        while self._deletes:
+            _, delete = self._deletes.pop()
+            try:
+                delete()
+            except NucleusAPIError as error:
+                if getattr(error, "status_code", None) != 404:
+                    errors.append(error)
+        if errors:
+            raise errors[0]
 
 
 def running_as_nucleus_pytest_user(client):

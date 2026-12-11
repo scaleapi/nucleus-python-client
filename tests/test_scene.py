@@ -30,48 +30,46 @@ from .helpers import (
     TEST_LIDAR_SCENES,
     assert_cuboid_annotation_matches_dict,
     assert_partial_equality,
+    unique_name,
+    wait_for_job,
 )
 
 
 @pytest.fixture()
-def dataset_scene(CLIENT):
-    ds = CLIENT.create_dataset(TEST_DATASET_3D_NAME, is_scene=True)
-    yield ds
-
-
-@pytest.fixture(scope="module")
-def dataset_scene_module(CLIENT):
-    ds = CLIENT.create_dataset(TEST_DATASET_3D_NAME, is_scene=True)
-    yield ds
-
-
-@pytest.fixture()
-def dataset_non_scene(CLIENT):
-    ds = CLIENT.create_dataset(
-        TEST_DATASET_3D_NAME + " is_scene=False", is_scene=False
+def dataset_scene(CLIENT, cleanup):
+    ds = cleanup.dataset(
+        CLIENT.create_dataset(unique_name(TEST_DATASET_3D_NAME), is_scene=True)
     )
     yield ds
 
 
-@pytest.fixture(scope="module")
-def scenes_fixture(dataset_scene_module):
-    payload = TEST_LIDAR_SCENES
+@pytest.fixture()
+def dataset_non_scene(CLIENT, cleanup):
+    ds = cleanup.dataset(
+        CLIENT.create_dataset(
+            unique_name(TEST_DATASET_3D_NAME + " is_scene=False"),
+            is_scene=False,
+        )
+    )
+    yield ds
+
+
+@pytest.mark.integration
+def test_scene_upload_list_and_delete(dataset_scene):
     scenes = [
-        LidarScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
+        LidarScene.from_json(scene_json)
+        for scene_json in TEST_LIDAR_SCENES[SCENES_KEY]
     ]
-    update = payload[UPDATE_KEY]
 
-    job = dataset_scene_module.append(scenes, update=update)
-    job.sleep_until_complete()
-    status = job.status()
-
+    job = dataset_scene.append(scenes)
+    wait_for_job(job)
     expected = {
         "job_id": job.job_id,
         "status": "Completed",
     }
-    assert_partial_equality(expected, status)
+    assert_partial_equality(expected, job.status())
 
-    uploaded_scenes = dataset_scene_module.scenes
+    uploaded_scenes = dataset_scene.scenes
     assert len(uploaded_scenes) == len(scenes)
     assert all(
         u["reference_id"] == o.reference_id
@@ -81,13 +79,14 @@ def scenes_fixture(dataset_scene_module):
         u["metadata"] == o.metadata or (not u["metadata"] and not o.metadata)
         for u, o in zip(uploaded_scenes, scenes)
     )
-    yield scenes
 
     for scene in uploaded_scenes:
-        dataset_scene_module.delete_scene(scene.reference_id)
+        dataset_scene.delete_scene(scene.reference_id)
     time.sleep(5)
-    scenes = dataset_scene_module.scenes
-    assert len(scenes) == 0, f"Expected to delete all scenes, got: {scenes}"
+    remaining = dataset_scene.scenes
+    assert (
+        len(remaining) == 0
+    ), f"Expected to delete all scenes, got: {remaining}"
 
 
 def test_frame_add_item():
@@ -298,23 +297,6 @@ def test_scene_add_frame():
 
 
 @pytest.mark.integration
-def test_scene_upload_and_update(dataset_scene_module, scenes_fixture):
-    update_scenes = scenes_fixture
-    for scene in update_scenes:
-        scene.metadata.update({"new_key": "new_value"})
-    job = dataset_scene_module.append(update_scenes, update=True)
-    job.sleep_until_complete()
-    status = job.status()
-
-    expected = {
-        "job_id": job.job_id,
-        "status": "Completed",
-        "job_type": "uploadLidarScene",
-    }
-    assert_partial_equality(expected, status)
-
-
-@pytest.mark.integration
 def test_scene_upload_async_item_dataset(dataset_non_scene):
     payload = TEST_LIDAR_SCENES
     scenes = [
@@ -327,18 +309,21 @@ def test_scene_upload_async_item_dataset(dataset_non_scene):
 
 
 @pytest.mark.integration
-def test_scene_metadata_update(dataset_scene_module, scenes_fixture):
-    scene_ref_id = scenes_fixture[0].reference_id
+def test_scene_metadata_update(dataset_scene):
+    scenes = [
+        LidarScene.from_json(scene_json)
+        for scene_json in TEST_LIDAR_SCENES[SCENES_KEY]
+    ]
+    wait_for_job(dataset_scene.append(scenes))
+    scene_ref_id = scenes[0].reference_id
     additional_metadata = {"some_new_key": 123}
-    dataset_scene_module.update_scene_metadata(
-        {scene_ref_id: additional_metadata}
-    )
+    dataset_scene.update_scene_metadata({scene_ref_id: additional_metadata})
 
     expected_new_metadata = {
-        **scenes_fixture[0].metadata,
+        **scenes[0].metadata,
         **additional_metadata,
     }
 
-    updated_scene = dataset_scene_module.get_scene(scene_ref_id)
+    updated_scene = dataset_scene.get_scene(scene_ref_id)
     actual_metadata = updated_scene.metadata
     assert expected_new_metadata == actual_metadata

@@ -12,12 +12,14 @@ from tests.helpers import (
     TEST_MODEL_NAME,
     TEST_MODEL_RUN,
     reference_id_from_url,
+    unique_name,
+    wait_for_job,
 )
 
 
 @pytest.fixture()
-def model_run(CLIENT):
-    ds = CLIENT.create_dataset(TEST_DATASET_NAME)
+def model_run(CLIENT, cleanup):
+    ds = cleanup.dataset(CLIENT.create_dataset(unique_name(TEST_DATASET_NAME)))
     ds_items = []
     for url in TEST_IMG_URLS[:2]:
         ds_items.append(
@@ -28,10 +30,13 @@ def model_run(CLIENT):
         )
 
     job = ds.append(ds_items)
-    job.sleep_until_complete()
+    wait_for_job(job)
 
-    model = CLIENT.create_model(
-        name=TEST_MODEL_NAME, reference_id="model_" + str(time.time())
+    model = cleanup.model(
+        CLIENT.create_model(
+            name=unique_name(TEST_MODEL_NAME),
+            reference_id="model_" + str(time.time()),
+        )
     )
 
     run = model.create_run(name=TEST_MODEL_RUN, dataset=ds, predictions=[])
@@ -39,10 +44,6 @@ def model_run(CLIENT):
     run.predict(annotations=[prediction])
 
     yield run
-
-    response = CLIENT.delete_model(model.id)
-    assert "msg" in response
-    assert response["msg"] == "Model deletion running in an async job"
 
 
 # @pytest.mark.integration

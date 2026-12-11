@@ -19,6 +19,8 @@ from .helpers import (
     TEST_VIDEO_DATASET_NAME,
     TEST_VIDEO_SCENES,
     TEST_VIDEO_URL,
+    unique_name,
+    wait_for_job,
 )
 
 
@@ -114,17 +116,16 @@ def test_deduplicate_by_ids_defaults_to_async_route_and_returns_job():
 
 
 @pytest.fixture(scope="module")
-def dataset_image_async(CLIENT):
+def dataset_image_async(CLIENT, module_cleanup):
     """Image dataset uploaded asynchronously."""
-    ds = CLIENT.create_dataset(
-        TEST_DATASET_NAME + " dedup async", is_scene=False
+    ds = module_cleanup.dataset(
+        CLIENT.create_dataset(
+            unique_name(TEST_DATASET_NAME + " dedup async"), is_scene=False
+        )
     )
-    try:
-        job = ds.append(TEST_DATASET_ITEMS)
-        job.sleep_until_complete()
-        yield ds
-    finally:
-        CLIENT.delete_dataset(ds.id)
+    job = ds.append(TEST_DATASET_ITEMS)
+    wait_for_job(job)
+    yield ds
 
 
 @pytest.mark.integration
@@ -177,19 +178,19 @@ def test_deduplicate_image_async_by_ids(dataset_image_async):
 
 
 @pytest.fixture(scope="module")
-def dataset_video_scene_async(CLIENT):
+def dataset_video_scene_async(CLIENT, module_cleanup):
     """Video scene dataset (with frames) uploaded asynchronously."""
-    ds = CLIENT.create_dataset(
-        TEST_VIDEO_DATASET_NAME + " dedup async", is_scene=True
+    ds = module_cleanup.dataset(
+        CLIENT.create_dataset(
+            unique_name(TEST_VIDEO_DATASET_NAME + " dedup async"),
+            is_scene=True,
+        )
     )
-    try:
-        scene_1 = TEST_VIDEO_SCENES["scenes"][0]
-        scenes = [VideoScene.from_json(scene_1)]
-        job = ds.append(scenes)
-        job.sleep_until_complete()
-        yield ds
-    finally:
-        CLIENT.delete_dataset(ds.id)
+    scene_1 = TEST_VIDEO_SCENES["scenes"][0]
+    scenes = [VideoScene.from_json(scene_1)]
+    job = ds.append(scenes)
+    wait_for_job(job)
+    yield ds
 
 
 def _get_scene_frame_ref_ids():
@@ -258,24 +259,24 @@ def test_deduplicate_video_scene_async_by_ids(dataset_video_scene_async):
 
 
 @pytest.fixture(scope="module")
-def dataset_video_url_async(CLIENT):
+def dataset_video_url_async(CLIENT, module_cleanup):
     """Video URL dataset uploaded asynchronously."""
-    ds = CLIENT.create_dataset(
-        TEST_VIDEO_DATASET_NAME + " video_url dedup async", is_scene=True
-    )
-    try:
-        scene = VideoScene.from_json(
-            {
-                "reference_id": "video_url_scene_async",
-                "video_url": TEST_VIDEO_URL,
-                "metadata": {"test": "video_url_dedup_async"},
-            }
+    ds = module_cleanup.dataset(
+        CLIENT.create_dataset(
+            unique_name(TEST_VIDEO_DATASET_NAME + " video_url dedup async"),
+            is_scene=True,
         )
-        job = ds.append([scene])
-        job.sleep_until_complete()
-        yield ds
-    finally:
-        CLIENT.delete_dataset(ds.id)
+    )
+    scene = VideoScene.from_json(
+        {
+            "reference_id": "video_url_scene_async",
+            "video_url": TEST_VIDEO_URL,
+            "metadata": {"test": "video_url_dedup_async"},
+        }
+    )
+    job = ds.append([scene])
+    wait_for_job(job)
+    yield ds
 
 
 @pytest.mark.integration
@@ -460,13 +461,14 @@ def test_deduplicate_single_item(dataset_image_async):
 
 
 @pytest.fixture(scope="function")
-def dataset_empty(CLIENT):
+def dataset_empty(CLIENT, cleanup):
     """Empty dataset with no items."""
-    ds = CLIENT.create_dataset(TEST_DATASET_NAME + " empty", is_scene=False)
-    try:
-        yield ds
-    finally:
-        CLIENT.delete_dataset(ds.id)
+    ds = cleanup.dataset(
+        CLIENT.create_dataset(
+            unique_name(TEST_DATASET_NAME + " empty"), is_scene=False
+        )
+    )
+    yield ds
 
 
 @pytest.mark.integration
@@ -483,22 +485,21 @@ def test_deduplicate_empty_dataset(dataset_empty):
 
 
 @pytest.fixture(scope="function")
-def dataset_with_duplicates(CLIENT):
+def dataset_with_duplicates(CLIENT, cleanup):
     """Dataset with duplicate images (same image uploaded twice)."""
-    ds = CLIENT.create_dataset(
-        TEST_DATASET_NAME + " duplicates", is_scene=False
+    ds = cleanup.dataset(
+        CLIENT.create_dataset(
+            unique_name(TEST_DATASET_NAME + " duplicates"), is_scene=False
+        )
     )
-    try:
-        items = [
-            DatasetItem(TEST_IMG_URLS[0], reference_id="img_original"),
-            DatasetItem(TEST_IMG_URLS[0], reference_id="img_duplicate"),
-            DatasetItem(TEST_IMG_URLS[1], reference_id="img_different"),
-        ]
-        job = ds.append(items)
-        job.sleep_until_complete()
-        yield ds
-    finally:
-        CLIENT.delete_dataset(ds.id)
+    items = [
+        DatasetItem(TEST_IMG_URLS[0], reference_id="img_original"),
+        DatasetItem(TEST_IMG_URLS[0], reference_id="img_duplicate"),
+        DatasetItem(TEST_IMG_URLS[1], reference_id="img_different"),
+    ]
+    job = ds.append(items)
+    wait_for_job(job)
+    yield ds
 
 
 @pytest.mark.integration
@@ -626,7 +627,7 @@ def test_deduplicate_split_wait_and_fetch(dataset_image_async):
     )
     assert isinstance(job, DeduplicationJob)
 
-    job.sleep_until_complete(verbose_std_out=False)
+    wait_for_job(job)
     result = job.result(wait_for_completion=False)
     assert isinstance(result, DeduplicationResult)
     assert result.stats.threshold == DEDUP_DEFAULT_TEST_THRESHOLD

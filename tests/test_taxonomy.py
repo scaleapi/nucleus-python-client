@@ -1,11 +1,13 @@
 import pytest
 
-from .helpers import TEST_DATASET_NAME
+from .helpers import TEST_DATASET_NAME, unique_name
 
 
 @pytest.fixture()
-def taxonomy_dataset(CLIENT):
-    ds = CLIENT.create_dataset(TEST_DATASET_NAME, is_scene=False)
+def taxonomy_dataset(CLIENT, cleanup):
+    ds = cleanup.dataset(
+        CLIENT.create_dataset(unique_name(TEST_DATASET_NAME), is_scene=False)
+    )
 
     ds.add_taxonomy(
         "[Pytest] taxonomy",

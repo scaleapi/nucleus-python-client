@@ -42,12 +42,16 @@ from .helpers import (
     TEST_VIDEO_SCENES,
     assert_partial_equality,
     reference_id_from_url,
+    unique_name,
+    wait_for_job,
 )
 
 
 @pytest.fixture()
-def dataset(CLIENT):
-    ds = CLIENT.create_dataset(TEST_DATASET_NAME, is_scene=False)
+def dataset(CLIENT, cleanup):
+    ds = cleanup.dataset(
+        CLIENT.create_dataset(unique_name(TEST_DATASET_NAME), is_scene=False)
+    )
 
     ds.add_taxonomy(
         "[Pytest] Category Taxonomy 1",
@@ -68,8 +72,10 @@ def dataset(CLIENT):
 
 
 @pytest.fixture()
-def dataset_scene(CLIENT):
-    ds = CLIENT.create_dataset(TEST_DATASET_NAME, is_scene=True)
+def dataset_scene(CLIENT, cleanup):
+    ds = cleanup.dataset(
+        CLIENT.create_dataset(unique_name(TEST_DATASET_NAME), is_scene=True)
+    )
     yield ds
 
 
@@ -99,11 +105,12 @@ def make_scenes():
     return [VideoScene.from_json(s) for s in TEST_VIDEO_SCENES["scenes"]]
 
 
-def test_dataset_create_and_delete_no_scene(CLIENT):
+def test_dataset_create_and_delete_no_scene(CLIENT, cleanup):
     # Creation
-    ds = CLIENT.create_dataset(TEST_DATASET_NAME)
+    name = unique_name(TEST_DATASET_NAME)
+    ds = cleanup.dataset(CLIENT.create_dataset(name))
     assert isinstance(ds, Dataset)
-    assert ds.name == TEST_DATASET_NAME
+    assert ds.name == name
     assert not ds.is_scene
     assert ds.model_runs == []
     assert ds.slices == []
@@ -111,15 +118,17 @@ def test_dataset_create_and_delete_no_scene(CLIENT):
     assert ds.items == []
 
     # Deletion
+    cleanup.forget(ds)
     response = CLIENT.delete_dataset(ds.id)
     assert response == {"message": "Beginning dataset deletion..."}
 
 
-def test_dataset_create_and_delete_scene(CLIENT):
+def test_dataset_create_and_delete_scene(CLIENT, cleanup):
     # Creation
-    ds = CLIENT.create_dataset(name=TEST_DATASET_NAME, is_scene=True)
+    name = unique_name(TEST_DATASET_NAME)
+    ds = cleanup.dataset(CLIENT.create_dataset(name=name, is_scene=True))
     assert isinstance(ds, Dataset)
-    assert ds.name == TEST_DATASET_NAME
+    assert ds.name == name
     assert ds.is_scene
     assert ds.model_runs == []
     assert ds.slices == []
@@ -127,6 +136,7 @@ def test_dataset_create_and_delete_scene(CLIENT):
     assert ds.items == []
 
     # Deletion
+    cleanup.forget(ds)
     response = CLIENT.delete_dataset(ds.id)
     assert response == {"message": "Beginning dataset deletion..."}
 
@@ -141,7 +151,7 @@ def test_dataset_update_metadata_local(dataset):
             )
         ]
     )
-    job.sleep_until_complete()
+    wait_for_job(job)
     job = dataset.append(
         [
             DatasetItem(
@@ -152,7 +162,7 @@ def test_dataset_update_metadata_local(dataset):
         ],
         update=True,
     )
-    job.sleep_until_complete()
+    wait_for_job(job)
     resulting_item = dataset.iloc(0)["item"]
     print(resulting_item)
     assert resulting_item.metadata["snake_field"] == 1
@@ -168,7 +178,7 @@ def test_dataset_update_metadata(dataset):
             )
         ]
     )
-    job.sleep_until_complete()
+    wait_for_job(job)
     job = dataset.append(
         [
             DatasetItem(
@@ -179,7 +189,7 @@ def test_dataset_update_metadata(dataset):
         ],
         update=True,
     )
-    job.sleep_until_complete()
+    wait_for_job(job)
     resulting_item = dataset.iloc(0)["item"]
     print(resulting_item)
     assert resulting_item.metadata["snake_field"] == 1
@@ -198,14 +208,14 @@ def test_dataset_append(dataset):
 
     job = dataset.append(ds_items_plain)
     assert isinstance(job, AsyncJob)
-    job.sleep_until_complete()
+    wait_for_job(job)
     status = job.status()
     assert status["status"] == "Completed"
 
     # With reference ids and metadata:
     job = dataset.append(make_dataset_items())
     assert isinstance(job, AsyncJob)
-    job.sleep_until_complete()
+    wait_for_job(job)
     assert job.status()["status"] == "Completed"
 
 
@@ -225,14 +235,14 @@ def test_scene_dataset_append(dataset_scene):
 
 
 def test_dataset_name_access(CLIENT, dataset):
-    assert dataset.name == TEST_DATASET_NAME
+    assert dataset.name.startswith(TEST_DATASET_NAME)
 
 
 def test_dataset_size_access(CLIENT, dataset):
     assert dataset.size == 0
     items = make_dataset_items()
     job = dataset.append(items)
-    job.sleep_until_complete()
+    wait_for_job(job)
     assert dataset.size == len(items)
 
 
@@ -245,8 +255,10 @@ def test_dataset_slices(CLIENT, dataset):
     assert len(dataset.slices) == 0
     items = make_dataset_items()
     job = dataset.append(items)
-    job.sleep_until_complete()
-    dataset.create_slice("test_slice", [item.reference_id for item in items])
+    wait_for_job(job)
+    dataset.create_slice(
+        unique_name("test_slice"), [item.reference_id for item in items]
+    )
     slices = dataset.slices
     assert len(slices) == 1
     # TODO(gunnar): Test slice items -> Split up info!
@@ -316,14 +328,14 @@ def test_dataset_append_local(CLIENT, dataset):
 
     job = dataset.append(ds_items_local)
     assert isinstance(job, AsyncJob)
-    job.sleep_until_complete()
+    wait_for_job(job)
     assert job.status()["status"] == "Completed"
 
 
 @pytest.mark.integration
 def test_dataset_append_async(dataset: Dataset):
     job = dataset.append(make_dataset_items())
-    job.sleep_until_complete()
+    wait_for_job(job)
     status = job.status()
     # Pinning specific step counts couples this test to the backend pipeline
     # shape (the upload job is planned with N steps, then dynamically
@@ -352,7 +364,7 @@ def test_dataset_append_async_local(dataset: Dataset):
     ]
     job = dataset.append(ds_items_local)
     assert isinstance(job, AsyncJob)
-    job.sleep_until_complete()
+    wait_for_job(job)
     status = job.status()
     expected = {
         "job_id": job.job_id,
@@ -385,7 +397,7 @@ def test_dataset_append_async_with_1_bad_url(dataset: Dataset):
     ds_items[0].image_location = "https://looks.ok.but.is.not.accessible"
     job = dataset.append(ds_items)
     with pytest.raises(JobError):
-        job.sleep_until_complete()
+        wait_for_job(job)
     status = job.status()
     status["message"]["PayloadUrl"] = ""
     print("STATUS: ")
@@ -424,7 +436,7 @@ def test_raises_error_for_duplicate():
 
 @pytest.mark.integration
 def test_annotate_async(dataset: Dataset):
-    dataset.append(make_dataset_items()).sleep_until_complete()
+    wait_for_job(dataset.append(make_dataset_items()))
     semseg = SegmentationAnnotation.from_json(TEST_SEGMENTATION_ANNOTATIONS[0])
     polygon = PolygonAnnotation.from_json(TEST_POLYGON_ANNOTATIONS[0])
     bbox = BoxAnnotation(**TEST_BOX_ANNOTATIONS[0])
@@ -437,7 +449,7 @@ def test_annotate_async(dataset: Dataset):
         annotations=[semseg, polygon, bbox, category, multicategory],
         asynchronous=True,
     )
-    job.sleep_until_complete()
+    wait_for_job(job)
     status = job.status()
     expected = {
         "job_id": job.job_id,
@@ -448,7 +460,7 @@ def test_annotate_async(dataset: Dataset):
 
 @pytest.mark.integration
 def test_annotate_async_with_error(dataset: Dataset):
-    dataset.append(make_dataset_items()).sleep_until_complete()
+    wait_for_job(dataset.append(make_dataset_items()))
     semseg = SegmentationAnnotation.from_json(TEST_SEGMENTATION_ANNOTATIONS[0])
     polygon = PolygonAnnotation.from_json(TEST_POLYGON_ANNOTATIONS[0])
     category = CategoryAnnotation.from_json(TEST_CATEGORY_ANNOTATIONS[0])
@@ -462,7 +474,7 @@ def test_annotate_async_with_error(dataset: Dataset):
         annotations=[semseg, polygon, bbox, category, multicategory],
         asynchronous=True,
     )
-    job.sleep_until_complete()
+    wait_for_job(job)
     status = job.status()
     expected = {
         "job_id": job.job_id,
@@ -483,7 +495,7 @@ def test_append_with_special_chars(dataset):
             metadata={"test": "metadata"},
         ),
     ]
-    dataset.append(ds_items).sleep_until_complete()
+    wait_for_job(dataset.append(ds_items))
     dataset.refloc(ref_id)
 
 
@@ -513,7 +525,7 @@ def test_append_and_export(dataset):
     ]
     job = dataset.append(ds_items)
     assert isinstance(job, AsyncJob)
-    job.sleep_until_complete()
+    wait_for_job(job)
     assert job.status()["status"] == "Completed"
 
     dataset.annotate(
@@ -577,7 +589,7 @@ def test_append_and_export(dataset):
 
 def test_dataset_item_metadata_update(dataset):
     items = make_dataset_items()
-    dataset.append(items).sleep_until_complete()
+    wait_for_job(dataset.append(items))
 
     expected_metadata = {}
     new_metadata = {}
@@ -596,7 +608,7 @@ def test_dataset_item_metadata_update(dataset):
 
 def test_dataset_item_iterator(dataset):
     items = make_dataset_items()
-    dataset.append(items).sleep_until_complete()
+    wait_for_job(dataset.append(items))
     expected_items = {item.reference_id: item for item in dataset.items}
     actual_items = {
         item.reference_id: item
@@ -645,7 +657,7 @@ def test_query(CLIENT):
 
 
 @pytest.mark.integration
-def test_create_update_dataset_from_dir(CLIENT):
+def test_create_update_dataset_from_dir(CLIENT, cleanup):
     reference_ids = set()
     for file_type in ["png", "jpeg"]:
         pathname = os.path.join(TEST_LOCAL_TESTDIR, f"**/*.{file_type}")
@@ -653,32 +665,36 @@ def test_create_update_dataset_from_dir(CLIENT):
             path.replace(TEST_LOCAL_TESTDIR + "/", "")
             for path in glob.glob(pathname=pathname, recursive=True)
         )
-    dataset = CLIENT.create_dataset_from_dir(
-        TEST_LOCAL_TESTDIR, allowed_file_types=tuple(["exe"])
+    dataset = cleanup.dataset(
+        CLIENT.create_dataset_from_dir(
+            TEST_LOCAL_TESTDIR, allowed_file_types=tuple(["exe"])
+        )
     )
     assert dataset is not None
-    CLIENT.delete_dataset(dataset.id)
-    dataset = CLIENT.create_dataset_from_dir(
-        TEST_LOCAL_TESTDIR, allowed_file_types=tuple(["png"])
+    dataset = cleanup.dataset(
+        CLIENT.create_dataset_from_dir(
+            TEST_LOCAL_TESTDIR, allowed_file_types=tuple(["png"])
+        )
     )
     dataset_items = dataset.items
     assert len(dataset_items) == 1
     assert dataset_items[0].reference_id in reference_ids
-    dataset.add_items_from_dir(
-        dirname=TEST_LOCAL_TESTDIR,
-        allowed_file_types=tuple(["png", "jpeg"]),
-    ).sleep_until_complete()
+    wait_for_job(
+        dataset.add_items_from_dir(
+            dirname=TEST_LOCAL_TESTDIR,
+            allowed_file_types=tuple(["png", "jpeg"]),
+        )
+    )
     dataset_items = dataset.items
     assert len(dataset_items) == 2
     for dataset_item in dataset_items:
         assert dataset_item.reference_id in reference_ids
         reference_ids.remove(dataset_item.reference_id)
-    CLIENT.delete_dataset(dataset.id)
 
 
 @pytest.mark.integration
 def test_dataset_export_class_labels(dataset):
-    dataset.append(make_dataset_items()).sleep_until_complete()
+    wait_for_job(dataset.append(make_dataset_items()))
     # Create box annotation from the test data
     box_annotation = BoxAnnotation(**TEST_BOX_ANNOTATIONS[0])
     dataset.annotate(annotations=[box_annotation])

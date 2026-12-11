@@ -11,12 +11,18 @@ from tests.helpers import (
     TEST_SCENE_BOX_PREDS_WITH_TRACK,
     TEST_VIDEO_DATASET_NAME,
     TEST_VIDEO_SCENES,
+    unique_name,
+    wait_for_job,
 )
 
 
-@pytest.fixture(scope="session")
-def dataset_scene(CLIENT):
-    ds = CLIENT.create_dataset(TEST_VIDEO_DATASET_NAME, is_scene=True)
+@pytest.fixture()
+def dataset_scene(CLIENT, cleanup):
+    ds = cleanup.dataset(
+        CLIENT.create_dataset(
+            unique_name(TEST_VIDEO_DATASET_NAME), is_scene=True
+        )
+    )
 
     # Upload scenes only
     scenes = []
@@ -26,12 +32,9 @@ def dataset_scene(CLIENT):
         scenes,
         update=TEST_VIDEO_SCENES["update"],
     )
-    job.sleep_until_complete()
+    wait_for_job(job)
 
     yield ds
-
-    # Delete dataset after all tests finish
-    CLIENT.delete_dataset(ds.id)
 
 
 @pytest.mark.skip(reason="Errors out on master")
@@ -60,19 +63,21 @@ def test_create_gt_with_tracks(dataset_scene):
     job = dataset_scene.delete_annotations(
         reference_ids=[ann.reference_id for ann in annotations]
     )
-    job.sleep_until_complete()
+    wait_for_job(job)
     assert job.status()["status"] == "Completed"
     dataset_scene.delete_tracks(expected_track_reference_ids)
 
 
 @pytest.mark.skip(reason="Errors out on master")
-def test_create_mp_with_tracks(CLIENT, dataset_scene):
+def test_create_mp_with_tracks(CLIENT, dataset_scene, cleanup):
     # Arrange
     expected_track_reference_ids = [
         ann["track_reference_id"] for ann in TEST_SCENE_BOX_PREDS_WITH_TRACK
     ]
     model_reference = "model_" + str(time.time())
-    model = CLIENT.create_model(TEST_MODEL_NAME, model_reference)
+    model = cleanup.model(
+        CLIENT.create_model(unique_name(TEST_MODEL_NAME), model_reference)
+    )
 
     # Act
     dataset_scene.upload_predictions(
@@ -91,6 +96,7 @@ def test_create_mp_with_tracks(CLIENT, dataset_scene):
     ).issubset(expected_track_reference_ids)
 
     # Cleanup
+    cleanup.forget(model)
     response = CLIENT.delete_model(model.id) == {}
     assert "msg" in response
     assert response["msg"] == "Model deletion running in an async job"
@@ -140,6 +146,6 @@ def test_update_tracks_metadata(dataset_scene):
     job = dataset_scene.delete_annotations(
         reference_ids=[ann.reference_id for ann in annotations]
     )
-    job.sleep_until_complete()
+    wait_for_job(job)
     assert job.status()["status"] == "Completed"
     dataset_scene.delete_tracks(expected_track_reference_ids)
