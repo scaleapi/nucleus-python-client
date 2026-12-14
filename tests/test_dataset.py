@@ -3,6 +3,7 @@ import glob
 import math
 import os
 import time
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -687,6 +688,31 @@ def test_create_update_dataset_from_dir(CLIENT, cleanup):
     for dataset_item in dataset_items:
         assert dataset_item.reference_id in reference_ids
         reference_ids.remove(dataset_item.reference_id)
+
+
+def test_create_dataset_from_dir_uploads_and_waits():
+    client = NucleusClient(api_key="test")
+    dataset = MagicMock()
+    client.create_dataset = MagicMock(return_value=dataset)
+
+    result = client.create_dataset_from_dir(  # hygiene: allow H2 mocked, creates nothing
+        TEST_LOCAL_TESTDIR,
+        dataset_name="from_dir",
+        allowed_file_types=("png",),
+    )
+
+    assert result is dataset
+    client.create_dataset.assert_called_once_with(
+        name="from_dir", use_privacy_mode=False
+    )
+    dataset.add_items_from_dir.assert_called_once_with(
+        existing_dirname=os.path.join(TEST_LOCAL_TESTDIR, ""),
+        privacy_mode_proxy="",
+        allowed_file_types=("png",),
+        skip_size_warning=False,
+    )
+    job = dataset.add_items_from_dir.return_value
+    job.sleep_until_complete.assert_called_once_with()
 
 
 @pytest.mark.skip(reason="Reads Elasticsearch, whose sync can lag by hours")
