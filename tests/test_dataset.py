@@ -152,17 +152,11 @@ def test_dataset_update_metadata_local(dataset):
         ]
     )
     wait_for_job(job)
-    job = dataset.append(
-        [
-            DatasetItem(
-                image_location=LOCAL_FILENAME,
-                metadata={"snake_field": 1},
-                reference_id="test_image",
-            )
-        ],
-        update=True,
+    wait_for_job(
+        dataset.update_item_metadata(
+            {"test_image": {"snake_field": 1}}, asynchronous=True
+        )
     )
-    wait_for_job(job)
     resulting_item = dataset.iloc(0)["item"]
     print(resulting_item)
     assert resulting_item.metadata["snake_field"] == 1
@@ -179,17 +173,11 @@ def test_dataset_update_metadata(dataset):
         ]
     )
     wait_for_job(job)
-    job = dataset.append(
-        [
-            DatasetItem(
-                image_location=TEST_IMG_URLS[0],
-                metadata={"snake_field": 1},
-                reference_id="test_image",
-            )
-        ],
-        update=True,
+    wait_for_job(
+        dataset.update_item_metadata(
+            {"test_image": {"snake_field": 1}}, asynchronous=True
+        )
     )
-    wait_for_job(job)
     resulting_item = dataset.iloc(0)["item"]
     print(resulting_item)
     assert resulting_item.metadata["snake_field"] == 1

@@ -79,20 +79,22 @@ def test_reprs():
     ]
 
 
-@pytest.fixture()
-def model_run(CLIENT, cleanup):
-    ds = cleanup.dataset(CLIENT.create_dataset(unique_name(TEST_DATASET_NAME)))
-    ds_items = []
-    for url in TEST_IMG_URLS[:2]:
-        ds_items.append(
-            DatasetItem(
-                image_location=url,
-                reference_id=reference_id_from_url(url),
-            )
+@pytest.fixture(scope="module")
+def prediction_dataset(CLIENT, module_cleanup):
+    ds = module_cleanup.dataset(
+        CLIENT.create_dataset(unique_name(TEST_DATASET_NAME))
+    )
+    wait_for_job(
+        ds.append(
+            [
+                DatasetItem(
+                    image_location=url,
+                    reference_id=reference_id_from_url(url),
+                )
+                for url in TEST_IMG_URLS[:2]
+            ]
         )
-
-    job = ds.append(ds_items)
-    wait_for_job(job)
+    )
 
     ds.add_taxonomy(
         "[Pytest] Category Taxonomy 1",
@@ -102,16 +104,23 @@ def model_run(CLIENT, cleanup):
 
     ds.add_taxonomy(*TEST_SCENE_CATEGORY_TAXONOMY_PAYLOAD)
 
+    yield ds
+
+
+@pytest.fixture()
+def model_run(CLIENT, cleanup, prediction_dataset):
+    # Predictions belong to a model run, so a fresh run per test keeps tests
+    # apart on the shared dataset.
     model = cleanup.model(
         CLIENT.create_model(
             name=unique_name(TEST_MODEL_NAME),
-            reference_id="model_" + str(time.time()),
+            reference_id=unique_name("model_ref"),
         )
     )
 
-    run = model.create_run(name=TEST_MODEL_RUN, dataset=ds, predictions=[])
-
-    yield run
+    yield model.create_run(
+        name=TEST_MODEL_RUN, dataset=prediction_dataset, predictions=[]
+    )
 
 
 @pytest.fixture()
@@ -802,12 +811,12 @@ def test_box_pred_upload_embedding_async(CLIENT, model_run):
     assert status["status"] == "Running"
 
 
-def test_prediction_duplicate_ids_fail(dataset, model, model_run):
+def test_prediction_duplicate_ids_fail(prediction_dataset, model, model_run):
     box_pred = BoxPrediction(**TEST_BOX_PREDICTIONS_EMBEDDINGS[0])
     predictions = [box_pred, box_pred]
 
     with pytest.raises(DuplicateIDError):
-        dataset.upload_predictions(model, predictions=predictions)
+        prediction_dataset.upload_predictions(model, predictions=predictions)
 
     with pytest.raises(DuplicateIDError):
         model_run.predict(annotations=predictions)
