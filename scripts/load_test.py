@@ -158,11 +158,7 @@ def create_or_get_dataset():
         chunk_size = FLAGS.num_dataset_items // FLAGS.job_parallelism
         jobs = []
         for dataset_item_chunk in chunk(dataset_item_generator(), chunk_size):
-            jobs.append(
-                dataset.append(
-                    dataset_item_chunk, update=True, asynchronous=True
-                )
-            )
+            jobs.append(dataset.append(dataset_item_chunk))
 
         for job in jobs:
             try:
