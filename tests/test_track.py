@@ -30,7 +30,6 @@ def dataset_scene(CLIENT, cleanup):
         scenes.append(VideoScene.from_json(scene, CLIENT))
     job = ds.append(
         scenes,
-        update=TEST_VIDEO_SCENES["update"],
     )
     wait_for_job(job)
 

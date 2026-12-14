@@ -5,6 +5,22 @@ All notable changes to the [Nucleus Python Client](https://github.com/scaleapi/n
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.0](https://github.com/scaleapi/nucleus-python-client/releases/tag/v0.24.0) - 2026-12-10
+
+### Added
+- `Dataset.replace_item_metadata(mapping)` and `Dataset.replace_scene_metadata(mapping)` replace the metadata of each listed reference ID, removing keys that aren't sent. `replace_item_metadata` also updates `camera_params`, like `update_item_metadata`.
+
+### Changed
+- `update_item_metadata` and `update_scene_metadata` always run as a background job and return an `AsyncJob` right away; call `job.sleep_until_complete()` to wait. Request errors now raise instead of printing and returning `None`. Older SDKs must pass `asynchronous=True`, because the server no longer runs metadata updates synchronously.
+- Uploads only add new items and scenes; reference IDs that already exist are ignored. The SDK no longer sends `update` on uploads.
+
+### Deprecated
+- `asynchronous=` on `update_item_metadata` and `update_scene_metadata` is ignored.
+- `update=False` on `Dataset.append` and `update_items=False` on `Dataset.add_items_from_dir` are ignored and will be removed.
+
+### Removed
+- `Dataset.append(update=True)` and `Dataset.add_items_from_dir(update_items=True)` raise `ValueError`. To change metadata, use the `update_*_metadata` or `replace_*_metadata` methods; to change an item's image or a scene's content, delete it and upload it again.
+
 ## [0.23.1](https://github.com/scaleapi/nucleus-python-client/releases/tag/v0.23.1) - 2026-11-04
 
 ### Added

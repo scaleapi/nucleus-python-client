@@ -154,9 +154,7 @@ def test_dataset_update_metadata_local(dataset):
     )
     wait_for_job(job)
     wait_for_job(
-        dataset.update_item_metadata(
-            {"test_image": {"snake_field": 1}}, asynchronous=True
-        )
+        dataset.update_item_metadata({"test_image": {"snake_field": 1}})
     )
     resulting_item = dataset.iloc(0)["item"]
     print(resulting_item)
@@ -175,9 +173,7 @@ def test_dataset_update_metadata(dataset):
     )
     wait_for_job(job)
     wait_for_job(
-        dataset.update_item_metadata(
-            {"test_image": {"snake_field": 1}}, asynchronous=True
-        )
+        dataset.update_item_metadata({"test_image": {"snake_field": 1}})
     )
     resulting_item = dataset.iloc(0)["item"]
     print(resulting_item)
@@ -589,12 +585,29 @@ def test_dataset_item_metadata_update(dataset):
         new_metadata[item.reference_id] = data
         expected_metadata[item.reference_id] = {**item.metadata, **data}
 
-    wait_for_job(dataset.update_item_metadata(new_metadata, asynchronous=True))
+    wait_for_job(dataset.update_item_metadata(new_metadata))
     actual_metadata = {
         item.reference_id: item.metadata for item in dataset.items
     }
 
     assert actual_metadata == expected_metadata
+
+
+def test_dataset_item_metadata_replace(dataset):
+    items = make_dataset_items()
+    wait_for_job(dataset.append(items))
+
+    new_metadata = {
+        item.reference_id: {"a_new_key": 123} for item in dataset.items
+    }
+    new_metadata[items[0].reference_id] = {}
+
+    wait_for_job(dataset.replace_item_metadata(new_metadata))
+    actual_metadata = {
+        item.reference_id: item.metadata or {} for item in dataset.items
+    }
+
+    assert actual_metadata == new_metadata
 
 
 def test_dataset_item_iterator(dataset):

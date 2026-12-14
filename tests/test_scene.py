@@ -17,7 +17,6 @@ from nucleus.constants import (
     REFERENCE_ID_KEY,
     SCENES_KEY,
     TYPE_KEY,
-    UPDATE_KEY,
     URL_KEY,
 )
 from nucleus.scene import flatten
@@ -302,14 +301,13 @@ def test_scene_upload_async_item_dataset(dataset_non_scene):
     scenes = [
         LidarScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
-    update = payload[UPDATE_KEY]
 
     with pytest.raises(Exception):
-        dataset_non_scene.append(scenes, update=update)
+        dataset_non_scene.append(scenes)
 
 
 @pytest.mark.integration
-def test_scene_metadata_update(dataset_scene):
+def test_scene_metadata_update_and_replace(dataset_scene):
     scenes = [
         LidarScene.from_json(scene_json)
         for scene_json in TEST_LIDAR_SCENES[SCENES_KEY]
@@ -319,7 +317,7 @@ def test_scene_metadata_update(dataset_scene):
     additional_metadata = {"some_new_key": 123}
     wait_for_job(
         dataset_scene.update_scene_metadata(
-            {scene_ref_id: additional_metadata}, asynchronous=True
+            {scene_ref_id: additional_metadata}
         )
     )
 
@@ -331,3 +329,6 @@ def test_scene_metadata_update(dataset_scene):
     updated_scene = dataset_scene.get_scene(scene_ref_id)
     actual_metadata = updated_scene.metadata
     assert expected_new_metadata == actual_metadata
+
+    wait_for_job(dataset_scene.replace_scene_metadata({scene_ref_id: {}}))
+    assert not dataset_scene.get_scene(scene_ref_id).metadata

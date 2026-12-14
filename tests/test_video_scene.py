@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from nucleus import IMAGE_KEY, UPDATE_KEY, VideoScene
+from nucleus import IMAGE_KEY, VideoScene
 from nucleus.async_job import JobError
 from nucleus.constants import (
     FRAME_RATE_KEY,
@@ -55,8 +55,7 @@ def video_scenes(dataset_video_module):
     scenes = [
         VideoScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
-    update = payload[UPDATE_KEY]
-    job = dataset_video_module.append(scenes, update=update)
+    job = dataset_video_module.append(scenes)
     wait_for_job(job)
     yield scenes
 
@@ -140,8 +139,7 @@ def test_video_scene_upload_async(dataset_video_scene):
         VideoScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
 
-    update = payload[UPDATE_KEY]
-    job = dataset_video_scene.append(scenes, update=update)
+    job = dataset_video_scene.append(scenes)
     wait_for_job(job)
     status = job.status()
 
@@ -172,8 +170,7 @@ def test_repeat_refid_video_scene_upload_async(dataset_video_scene):
     scenes = [
         VideoScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
-    update = payload[UPDATE_KEY]
-    job = dataset_video_scene.append(scenes, update=update)
+    job = dataset_video_scene.append(scenes)
 
     with pytest.raises(JobError):
         wait_for_job(job)
@@ -188,8 +185,7 @@ def test_invalid_url_video_scene_upload_async(dataset_video_scene):
     scenes = [
         VideoScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
-    update = payload[UPDATE_KEY]
-    job = dataset_video_scene.append(scenes, update=update)
+    job = dataset_video_scene.append(scenes)
     with pytest.raises(JobError):
         wait_for_job(job)
 
@@ -205,7 +201,7 @@ def test_video_scene_metadata_update(dataset_video_scene):
     additional_metadata = {"some_new_key": 123}
     wait_for_job(
         dataset_video_scene.update_scene_metadata(
-            {scene_ref_id: additional_metadata}, asynchronous=True
+            {scene_ref_id: additional_metadata}
         )
     )
     expected_new_metadata = {**scenes[0].metadata, **additional_metadata}

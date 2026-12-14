@@ -165,7 +165,6 @@ def scene_category_dataset(CLIENT, cleanup):
     job = ds.append(
         scenes,
         asynchronous=True,
-        update=TEST_VIDEO_SCENES_FOR_ANNOTATION["update"],
     )
     wait_for_job(job)
 

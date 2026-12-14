@@ -17,7 +17,7 @@ from nucleus.async_utils import (
     make_multiple_requests_concurrently,
 )
 
-from .constants import IMAGE_KEY, ITEMS_KEY, UPDATE_KEY
+from .constants import IMAGE_KEY, ITEMS_KEY
 from .dataset_item import DatasetItem
 from .errors import NotFoundError
 
@@ -33,7 +33,6 @@ class DatasetItemUploader:
     def upload_local_async(
         self,
         dataset_items: List[DatasetItem],
-        update: bool = False,
         local_files_per_upload_request: int = 10,
     ) -> List[Any]:
         """Uploads local files as multipart to the async append endpoint.
@@ -51,9 +50,7 @@ class DatasetItemUploader:
         batch_size = local_files_per_upload_request
         for i in range(0, len(dataset_items), batch_size):
             batch = dataset_items[i : i + batch_size]
-            request = FormDataContextHandler(
-                self._build_form_data_fn(batch, update)
-            )
+            request = FormDataContextHandler(self._build_form_data_fn(batch))
             requests.append(request)
 
         progressbar = self._client.tqdm_bar(
@@ -69,7 +66,7 @@ class DatasetItemUploader:
         )
 
     def _build_form_data_fn(
-        self, items: Sequence[DatasetItem], update: bool
+        self, items: Sequence[DatasetItem]
     ) -> Callable[..., Tuple[FileFormData, Sequence[BinaryIO]]]:
         """Returns a function that builds form data and opens file pointers.
 
@@ -78,11 +75,7 @@ class DatasetItemUploader:
         """
 
         def fn():
-            json_data = []
-            for item in items:
-                item_payload = item.to_payload()
-                item_payload[UPDATE_KEY] = update
-                json_data.append(item_payload)
+            json_data = [item.to_payload() for item in items]
 
             form_data = [
                 FileFormField(
