@@ -31,7 +31,11 @@ OWNED_CREATES = {
 ALLOW = re.compile(r"#\s*hygiene:\s*allow\s+(H\d)\s+\S")
 REFERENCE_NAMES = {"DATASET_WITH_EMBEDDINGS"}
 REFERENCE_ID = re.compile(r"^(ds|slc|tag)_[a-z0-9]{20}$")
-REFERENCE_GETTERS = {"Dataset", "get_dataset", "get_slice"}
+REFERENCE_GETTERS = {
+    "Dataset": "dataset_id",
+    "get_dataset": "dataset_id",
+    "get_slice": "slice_id",
+}
 WRITE_PREFIXES = (
     "add_",
     "annotate",
@@ -98,11 +102,14 @@ def is_reference_id(node: ast.expr) -> bool:
 
 
 def is_reference_getter(node: ast.expr) -> bool:
-    if not isinstance(node, ast.Call) or not node.args:
+    if not isinstance(node, ast.Call):
         return False
     func = node.func
     name = func.id if isinstance(func, ast.Name) else method_name(node)
-    return name in REFERENCE_GETTERS and is_reference_id(node.args[0])
+    if name not in REFERENCE_GETTERS:
+        return False
+    argument = name_argument(node, (REFERENCE_GETTERS[name],))
+    return argument is not None and is_reference_id(argument)
 
 
 def reference_variables(function: ast.AST) -> set:

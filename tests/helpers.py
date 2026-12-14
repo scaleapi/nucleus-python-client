@@ -933,7 +933,7 @@ class Cleanup:
             _, delete = self._deletes.pop()
             try:
                 delete()
-            except NucleusAPIError as error:
+            except Exception as error:  # pylint: disable=broad-except
                 if getattr(error, "status_code", None) != 404:
                     errors.append(error)
         if errors:

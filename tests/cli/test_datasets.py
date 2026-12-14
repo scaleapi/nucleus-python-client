@@ -32,6 +32,7 @@ def test_invoke_dataset_delete(CLIENT, cleanup):
     # Rich folds table cells at the console width; keep ids on one line.
     wide = {"COLUMNS": "500"}
     listed = runner.invoke(list_datasets, env=wide)  # type:ignore
+    assert listed.exit_code == 0, listed.output
     assert dataset.id in listed.output
 
     cleanup.forget(dataset)
@@ -43,6 +44,7 @@ def test_invoke_dataset_delete(CLIENT, cleanup):
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         list_result = runner.invoke(list_datasets, env=wide)  # type:ignore
+        assert list_result.exit_code == 0, list_result.output
         if dataset.id not in list_result.output:
             break
         time.sleep(2)

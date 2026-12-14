@@ -656,15 +656,21 @@ def test_create_update_dataset_from_dir(CLIENT, cleanup):
             path.replace(TEST_LOCAL_TESTDIR + "/", "")
             for path in glob.glob(pathname=pathname, recursive=True)
         )
+    # No file matches, so this creates the dataset without starting an upload.
     dataset = cleanup.dataset(
         CLIENT.create_dataset_from_dir(
-            TEST_LOCAL_TESTDIR, allowed_file_types=tuple(["exe"])
+            TEST_LOCAL_TESTDIR,
+            dataset_name=unique_name(TEST_DATASET_NAME),
+            allowed_file_types=tuple(["exe"]),
         )
     )
     assert dataset is not None
     dataset = cleanup.dataset(
-        CLIENT.create_dataset_from_dir(
-            TEST_LOCAL_TESTDIR, allowed_file_types=tuple(["png"])
+        CLIENT.create_dataset(unique_name(TEST_DATASET_NAME))
+    )
+    wait_for_job(
+        dataset.add_items_from_dir(
+            dirname=TEST_LOCAL_TESTDIR, allowed_file_types=tuple(["png"])
         )
     )
     dataset_items = dataset.items
