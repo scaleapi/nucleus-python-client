@@ -396,12 +396,11 @@ class LidarScene(Scene):
     metadata. Frames do not accept metadata, but each of its constituent
     :class:`DatasetItems <DatasetItem>` does.
 
-    Note: Uploads with a different number of frames/items will error out (only
-    on scenes that now differ). Existing scenes are expected to retain the
-    same structure, i.e. the same number of frames, and same items per frame.
-    If a scene definition is changed (for example, additional frames added) the
-    update operation will be ignored. If you would like to alter the structure
-    of a scene, please delete the scene and re-upload.
+    Note: Uploads only create new scenes. A scene whose reference ID already
+    exists in the dataset is ignored, along with its frames. To change a
+    scene's metadata, use :meth:`Dataset.update_scene_metadata` or
+    :meth:`Dataset.replace_scene_metadata`. To change its frames, delete it
+    with :meth:`Dataset.delete_scene` and upload it again.
 
     Parameters:
         reference_id (str): User-specified identifier to reference the scene.
@@ -468,12 +467,11 @@ class VideoScene(ABC):
     metadata. Each of :class:`DatasetItems <DatasetItem>` representing a frame
     also accepts metadata.
 
-    Note: Updates with different items will error out (only on scenes that
-    now differ). Existing video are expected to retain the same frames, and only
-    metadata can be updated. If a video definition is changed (for example,
-    additional frames added) the update operation will be ignored. If you would
-    like to alter the structure of a video scene, please delete the scene and
-    re-upload.
+    Note: Uploads only create new scenes. A scene whose reference ID already
+    exists in the dataset is ignored, along with its frames. To change a
+    scene's metadata, use :meth:`Dataset.update_scene_metadata` or
+    :meth:`Dataset.replace_scene_metadata`. To change its video or frames,
+    delete it with :meth:`Dataset.delete_scene` and upload it again.
 
     Parameters:
         reference_id (str): User-specified identifier to reference the scene.
