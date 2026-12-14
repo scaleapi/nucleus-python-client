@@ -27,6 +27,15 @@ repos:
 -   repo: local
     hooks:
     - id: system
+      name: test hygiene
+      entry: poetry run python scripts/check_test_hygiene.py
+      pass_filenames: false
+      files: ^(tests/|conftest\.py|scripts/check_test_hygiene\.py)
+      language: system
+
+-   repo: local
+    hooks:
+    - id: system
       name: pylint
       entry: poetry run pylint nucleus
       pass_filenames: false

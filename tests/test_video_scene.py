@@ -23,19 +23,28 @@ from tests.helpers import (
     TEST_VIDEO_SCENES_INVALID_URLS,
     TEST_VIDEO_SCENES_REPEAT_REF_IDS,
     assert_partial_equality,
+    unique_name,
+    wait_for_job,
 )
 
 
 @pytest.fixture()
-def dataset_video_scene(CLIENT):
-    ds = CLIENT.create_dataset(TEST_VIDEO_DATASET_NAME, is_scene=True)
+def dataset_video_scene(CLIENT, cleanup):
+    ds = cleanup.dataset(
+        CLIENT.create_dataset(
+            unique_name(TEST_VIDEO_DATASET_NAME), is_scene=True
+        )
+    )
     yield ds
 
 
 @pytest.fixture(scope="module")
-def dataset_video_module(CLIENT):
-    ds = CLIENT.create_dataset(
-        TEST_VIDEO_DATASET_NAME + " module scope", is_scene=True
+def dataset_video_module(CLIENT, module_cleanup):
+    ds = module_cleanup.dataset(
+        CLIENT.create_dataset(
+            unique_name(TEST_VIDEO_DATASET_NAME + " module scope"),
+            is_scene=True,
+        )
     )
     yield ds
 
@@ -47,7 +56,7 @@ def video_scenes(dataset_video_module):
         VideoScene.from_json(scene_json) for scene_json in payload[SCENES_KEY]
     ]
     job = dataset_video_module.append(scenes)
-    job.sleep_until_complete()
+    wait_for_job(job)
     yield scenes
 
     uploaded_scenes = dataset_video_module.scenes
@@ -131,7 +140,7 @@ def test_video_scene_upload_async(dataset_video_scene):
     ]
 
     job = dataset_video_scene.append(scenes)
-    job.sleep_until_complete()
+    wait_for_job(job)
     status = job.status()
 
     expected = {
@@ -164,7 +173,7 @@ def test_repeat_refid_video_scene_upload_async(dataset_video_scene):
     job = dataset_video_scene.append(scenes)
 
     with pytest.raises(JobError):
-        job.sleep_until_complete()
+        wait_for_job(job)
 
 
 @pytest.mark.integration
@@ -178,20 +187,26 @@ def test_invalid_url_video_scene_upload_async(dataset_video_scene):
     ]
     job = dataset_video_scene.append(scenes)
     with pytest.raises(JobError):
-        job.sleep_until_complete()
+        wait_for_job(job)
 
 
 @pytest.mark.integration
-def test_video_scene_metadata_update(dataset_video_module, video_scenes):
-    scenes = video_scenes
+def test_video_scene_metadata_update(dataset_video_scene):
+    scenes = [
+        VideoScene.from_json(scene_json)
+        for scene_json in TEST_VIDEO_SCENES[SCENES_KEY]
+    ]
+    wait_for_job(dataset_video_scene.append(scenes))
     scene_ref_id = scenes[0].reference_id
     additional_metadata = {"some_new_key": 123}
-    dataset_video_module.update_scene_metadata(
-        {scene_ref_id: additional_metadata}
-    ).sleep_until_complete()
+    wait_for_job(
+        dataset_video_scene.update_scene_metadata(
+            {scene_ref_id: additional_metadata}
+        )
+    )
     expected_new_metadata = {**scenes[0].metadata, **additional_metadata}
 
-    updated_scene = dataset_video_module.get_scene(scene_ref_id)
+    updated_scene = dataset_video_scene.get_scene(scene_ref_id)
     actual_metadata = updated_scene.metadata
     assert expected_new_metadata == actual_metadata
 

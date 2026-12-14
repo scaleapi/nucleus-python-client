@@ -12,20 +12,6 @@ from tests.helpers import (
 # TODO: Test delete_autotag once API support for autotag creation is added.
 
 
-@pytest.mark.skip(
-    reason="Skip Temporarily - Need to find issue with long running test (2hrs...)"
-)
-@pytest.mark.integration
-def test_update_autotag(CLIENT):
-    if running_as_nucleus_pytest_user(CLIENT):
-        job = Dataset(DATASET_WITH_EMBEDDINGS, CLIENT).update_autotag(
-            "tag_c8jwr0rpy1w00e134an0"
-        )
-        job.sleep_until_complete()
-        status = job.status()
-        assert status["status"] == "Completed"
-
-
 def test_dataset_export_autotag_training_items(CLIENT):
     # This test can only run for the test user who has an indexed dataset.
     # TODO: if/when we can create autotags via api, create one instead.
