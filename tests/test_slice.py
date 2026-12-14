@@ -49,7 +49,7 @@ def test_slice_create_and_delete_and_list(dataset: Dataset):
 
     dataset_slices = dataset.slices
     assert len(dataset_slices) == 1
-    assert slc.id == dataset_slices[0]
+    assert dataset_slices[0].id == slc.id
 
     assert slc.name == slice_name
     assert slc.dataset_id == dataset.id
