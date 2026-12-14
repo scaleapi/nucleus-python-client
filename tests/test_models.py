@@ -20,6 +20,7 @@ from .helpers import (
     TEST_PREDS,
     assert_box_prediction_matches_dict,
     get_uuid,
+    unique_name,
 )
 
 
@@ -47,11 +48,11 @@ def test_reprs():
     )
 
 
-def test_model_creation_and_listing(CLIENT, dataset):
+def test_model_creation_and_listing(CLIENT, dataset, cleanup):
     model_reference = "model_" + str(time.time())
     # Creation
     model_name = TEST_MODEL_NAME + get_uuid()
-    model = CLIENT.create_model(model_name, model_reference)
+    model = cleanup.model(CLIENT.create_model(model_name, model_reference))
     model_run = TEST_MODEL_RUN + get_uuid()
     m_run = model.create_run(model_run, dataset, TEST_PREDS)
 
@@ -70,9 +71,11 @@ def test_model_creation_and_listing(CLIENT, dataset):
 
 
 # Until we fully remove the other endpoints (and then migrate those tests) just quickly test the basics of the new ones since they are basically just simple wrappers around the old ones.
-def test_new_model_endpoints(CLIENT, dataset: Dataset):
+def test_new_model_endpoints(CLIENT, dataset: Dataset, cleanup):
     model_reference = "model_" + str(time.time())
-    model = CLIENT.create_model(TEST_MODEL_NAME, model_reference)
+    model = cleanup.model(
+        CLIENT.create_model(unique_name(TEST_MODEL_NAME), model_reference)
+    )
     predictions = [BoxPrediction(**TEST_BOX_PREDICTIONS[0])]
 
     dataset.upload_predictions(model, predictions=predictions)
@@ -101,7 +104,7 @@ def test_new_model_endpoints(CLIENT, dataset: Dataset):
     assert_box_prediction_matches_dict(prediction_loc, TEST_BOX_PREDICTIONS[0])
 
 
-def test_tag_model(CLIENT, dataset: Dataset):
+def test_tag_model(CLIENT, dataset: Dataset, cleanup):
     def testing_model(ref_id):
         models_from_backend = list(
             filter(lambda m: m.reference_id == ref_id, CLIENT.models)
@@ -110,8 +113,10 @@ def test_tag_model(CLIENT, dataset: Dataset):
         return models_from_backend[0]
 
     model_reference = "model_" + str(time.time())
-    model = CLIENT.create_model(
-        TEST_MODEL_NAME, model_reference, tags=["first_tag"]
+    model = cleanup.model(
+        CLIENT.create_model(
+            unique_name(TEST_MODEL_NAME), model_reference, tags=["first_tag"]
+        )
     )
 
     model.add_tags(["single tag"])
@@ -129,9 +134,11 @@ def test_tag_model(CLIENT, dataset: Dataset):
     assert backend_model.tags == ["single tag"]
 
 
-def test_remove_invalid_tag_from_model(CLIENT, dataset: Dataset):
+def test_remove_invalid_tag_from_model(CLIENT, dataset: Dataset, cleanup):
     model_reference = "model_" + str(time.time())
-    model = CLIENT.create_model(TEST_MODEL_NAME, model_reference)
+    model = cleanup.model(
+        CLIENT.create_model(unique_name(TEST_MODEL_NAME), model_reference)
+    )
 
     model.add_tags(["single tag"])
 

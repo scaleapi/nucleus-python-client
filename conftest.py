@@ -1,12 +1,17 @@
 import os
-import random
-import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
 import nucleus
-from tests.helpers import TEST_DATASET_ITEMS, TEST_DATASET_NAME
+from tests.helpers import (
+    TEST_DATASET_ITEMS,
+    TEST_DATASET_NAME,
+    Cleanup,
+    get_uuid,
+    unique_name,
+    wait_for_job,
+)
 
 if TYPE_CHECKING:
     from nucleus import NucleusClient
@@ -44,30 +49,32 @@ def CLIENT():
 
 
 @pytest.fixture()
-def dataset(CLIENT: "NucleusClient"):
-    test_dataset = CLIENT.create_dataset(TEST_DATASET_NAME, is_scene=False)
-    job = test_dataset.append(TEST_DATASET_ITEMS)
-    job.sleep_until_complete()
+def cleanup(CLIENT: "NucleusClient"):
+    tracker = Cleanup(CLIENT)
+    yield tracker
+    tracker.run()
+
+
+@pytest.fixture(scope="module")
+def module_cleanup(CLIENT: "NucleusClient"):
+    tracker = Cleanup(CLIENT)
+    yield tracker
+    tracker.run()
+
+
+@pytest.fixture()
+def dataset(CLIENT: "NucleusClient", cleanup: Cleanup):
+    test_dataset = cleanup.dataset(
+        CLIENT.create_dataset(unique_name(TEST_DATASET_NAME), is_scene=False)
+    )
+    wait_for_job(test_dataset.append(TEST_DATASET_ITEMS))
     yield test_dataset
 
 
 @pytest.fixture()
-def model(CLIENT):
-    # Randomly generate an integer between 0 and maximum integer so reference ids
-    # do not collide during parallel test rusn.
-    random_postfix = str(random.randint(0, sys.maxsize))
-    model = CLIENT.create_model(
-        TEST_DATASET_NAME, "fake_reference_id_" + random_postfix
+def model(CLIENT: "NucleusClient", cleanup: Cleanup):
+    yield cleanup.model(
+        CLIENT.create_model(
+            unique_name(TEST_DATASET_NAME), f"fake_reference_id_{get_uuid()}"
+        )
     )
-    yield model
-    CLIENT.delete_model(model.id)
-
-
-if __name__ == "__main__":
-    client = nucleus.NucleusClient(API_KEY)
-    # ds = client.create_dataset("Test Dataset With Autotags")
-    # ds.append(TEST_DATASET_ITEMS)
-    ds = client.get_dataset("ds_c5jwptkgfsqg0cs503z0")
-    job = ds.create_image_index()
-    job.sleep_until_complete()
-    print(ds.id)

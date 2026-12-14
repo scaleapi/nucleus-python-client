@@ -5,7 +5,12 @@ from nucleus.validate.scenario_test_evaluation import (
     ScenarioTestEvaluation,
     ScenarioTestItemEvaluation,
 )
-from tests.helpers import EVAL_FUNCTION_THRESHOLD, create_predictions, get_uuid
+from tests.helpers import (
+    EVAL_FUNCTION_THRESHOLD,
+    create_predictions,
+    get_uuid,
+    wait_for_job,
+)
 
 
 @pytest.mark.skip("Assigned slice has no 2D annotations")
@@ -20,7 +25,7 @@ def test_scenario_test_evaluation(
     job: AsyncJob = CLIENT.validate.evaluate_model_on_scenario_tests(
         model.id, [scenario_test.name]
     )
-    job.sleep_until_complete()
+    wait_for_job(job)
 
     criteria = scenario_test.get_eval_functions()
     evaluations = scenario_test.get_eval_history()
@@ -63,10 +68,13 @@ def test_scenario_test_evaluation_no_prediction_for_last_item(
     validate_dataset,
     scenario_test,
     annotations,
+    cleanup,
 ):
     uuid = get_uuid()
-    model = CLIENT.create_model(
-        f"[Model CI Test] {uuid}", reference_id=f"model_ci_{uuid}"
+    model = cleanup.model(
+        CLIENT.create_model(
+            f"[Model CI Test] {uuid}", reference_id=f"model_ci_{uuid}"
+        )
     )
     create_predictions(validate_dataset, model, annotations[:-1])
     iou = CLIENT.validate.eval_functions.bbox_iou
@@ -76,7 +84,7 @@ def test_scenario_test_evaluation_no_prediction_for_last_item(
     job: AsyncJob = CLIENT.validate.evaluate_model_on_scenario_tests(
         model.id, [scenario_test.name]
     )
-    job.sleep_until_complete()
+    wait_for_job(job)
 
     criteria = scenario_test.get_eval_functions()
     evaluations = scenario_test.get_eval_history()

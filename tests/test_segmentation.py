@@ -29,8 +29,10 @@ def test_segmentation_pred_upload_local(dataset: Dataset, model: Model):
     assert response == prediction
 
 
-# TODO(drake): investigate why this only flakes in circleci
-@pytest.mark.skip(reason="Flaky test")
+@pytest.mark.skip(
+    reason="The first segmentation prediction upload to a new model "
+    'intermittently fails server-side ("Cannot read properties of undefined")'
+)
 def test_segmentation_pred_upload(dataset: Dataset, model: Model):
     prediction = SegmentationPrediction.from_json(
         TEST_SEGMENTATION_PREDICTIONS[0]
@@ -50,8 +52,10 @@ def test_segmentation_pred_upload(dataset: Dataset, model: Model):
     )
 
 
-# TODO(drake): investigate why this only flakes in circleci
-@pytest.mark.skip(reason="Flaky test")
+@pytest.mark.skip(
+    reason="The first segmentation prediction upload to a new model "
+    'intermittently fails server-side ("Cannot read properties of undefined")'
+)
 def test_segmentation_pred_upload_ignore(dataset: Dataset, model: Model):
     prediction = SegmentationPrediction.from_json(
         TEST_SEGMENTATION_PREDICTIONS[0]

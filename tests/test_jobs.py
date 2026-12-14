@@ -2,7 +2,12 @@ import pytest
 
 from nucleus import AsyncJob, NucleusClient
 
-from .helpers import TEST_DATASET_ITEMS, TEST_DATASET_NAME
+from .helpers import (
+    TEST_DATASET_ITEMS,
+    TEST_DATASET_NAME,
+    unique_name,
+    wait_for_job,
+)
 
 
 def test_reprs():
@@ -23,15 +28,16 @@ def test_reprs():
 
 
 @pytest.fixture(scope="module")
-def job_from_dataset_upload(CLIENT):
+def job_from_dataset_upload(CLIENT, module_cleanup):
     """Create a job by doing an async dataset upload."""
-    ds = CLIENT.create_dataset(TEST_DATASET_NAME + " job test", is_scene=False)
-    try:
-        job = ds.append(TEST_DATASET_ITEMS)
-        job.sleep_until_complete()
-        yield job
-    finally:
-        CLIENT.delete_dataset(ds.id)
+    ds = module_cleanup.dataset(
+        CLIENT.create_dataset(
+            unique_name(f"{TEST_DATASET_NAME} job test"), is_scene=False
+        )
+    )
+    job = ds.append(TEST_DATASET_ITEMS)
+    wait_for_job(job)
+    yield job
 
 
 @pytest.mark.integration
