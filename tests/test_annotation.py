@@ -77,13 +77,12 @@ ITEM_COPIES = {reference_id_from_url(TEST_IMG_URLS[0]): 32}
 DEFAULT_ITEM_COPIES = 2
 
 
-@pytest.fixture(scope="module")
-def dataset(CLIENT, module_cleanup):
+def create_dataset_with_item_copies(CLIENT, module_cleanup, urls):
     ds = module_cleanup.dataset(
         CLIENT.create_dataset(unique_name(TEST_DATASET_NAME))
     )
     ds_items = []
-    for url in TEST_IMG_URLS:
+    for url in urls:
         reference_id = reference_id_from_url(url)
         for copy in range(ITEM_COPIES.get(reference_id, DEFAULT_ITEM_COPIES)):
             ds_items.append(
@@ -93,8 +92,13 @@ def dataset(CLIENT, module_cleanup):
                 )
             )
 
-    job = ds.append(ds_items)
-    wait_for_job(job)
+    wait_for_job(ds.append(ds_items))
+    return ds
+
+
+@pytest.fixture(scope="module")
+def dataset(CLIENT, module_cleanup):
+    ds = create_dataset_with_item_copies(CLIENT, module_cleanup, TEST_IMG_URLS)
 
     ds.add_taxonomy(
         "[Pytest] Category Taxonomy 1",
@@ -112,6 +116,16 @@ def dataset(CLIENT, module_cleanup):
     )
 
     yield ds
+
+
+# A dataset has one taxonomy named "default", typed by the first annotation
+# that lands in it, so default category and default multicategory annotations
+# cannot share a dataset.
+@pytest.fixture(scope="module")
+def default_multicategory_dataset(CLIENT, module_cleanup):
+    yield create_dataset_with_item_copies(
+        CLIENT, module_cleanup, TEST_IMG_URLS[:1]
+    )
 
 
 @pytest.fixture(scope="module")
@@ -341,7 +355,8 @@ def test_multicategory_gt_upload(dataset, own):
     )
 
 
-def test_default_multicategory_gt_upload(dataset, own):
+def test_default_multicategory_gt_upload(default_multicategory_dataset, own):
+    dataset = default_multicategory_dataset
     default_multicategory_annotation = own(
         TEST_DEFAULT_MULTICATEGORY_ANNOTATIONS[0]
     )
@@ -604,8 +619,6 @@ def test_category_gt_upload_ignore(dataset, own):
     )
 
 
-# TODO(drake): investigate why this only flakes in circleci
-@pytest.mark.skip(reason="Flaky test")
 def test_default_category_gt_upload_update(dataset, own):
     default_category_annotation = own(TEST_DEFAULT_CATEGORY_ANNOTATIONS[0])
     annotation = CategoryAnnotation.from_json(default_category_annotation)
@@ -625,6 +638,8 @@ def test_default_category_gt_upload_update(dataset, own):
     assert response["annotations_processed"] == 1
     assert response["annotations_ignored"] == 0
 
+    # Same replica-lag wait as test_category_gt_upload_update.
+    time.sleep(2)
     response = dataset.refloc(annotation.reference_id)["annotations"][
         "category"
     ]
@@ -674,9 +689,9 @@ def test_multicategory_gt_upload_update(dataset, own):
 
     # Copy so we don't modify the original.
     annotation_update_params = dict(TEST_MULTICATEGORY_ANNOTATIONS[1])
-    annotation_update_params["reference_id"] = TEST_MULTICATEGORY_ANNOTATIONS[
-        0
-    ]["reference_id"]
+    annotation_update_params["reference_id"] = multicategory_annotation[
+        "reference_id"
+    ]
 
     annotation_update = MultiCategoryAnnotation.from_json(
         annotation_update_params
@@ -705,9 +720,9 @@ def test_multicategory_gt_upload_ignore(dataset, own):
 
     # Copy so we don't modify the original.
     annotation_update_params = dict(TEST_MULTICATEGORY_ANNOTATIONS[1])
-    annotation_update_params["reference_id"] = TEST_MULTICATEGORY_ANNOTATIONS[
-        0
-    ]["reference_id"]
+    annotation_update_params["reference_id"] = multicategory_annotation[
+        "reference_id"
+    ]
 
     annotation_update = MultiCategoryAnnotation.from_json(
         annotation_update_params
@@ -728,7 +743,10 @@ def test_multicategory_gt_upload_ignore(dataset, own):
     )
 
 
-def test_default_multicategory_gt_upload_update(dataset, own):
+def test_default_multicategory_gt_upload_update(
+    default_multicategory_dataset, own
+):
+    dataset = default_multicategory_dataset
     default_multicategory_annotation = own(
         TEST_DEFAULT_MULTICATEGORY_ANNOTATIONS[0]
     )
@@ -763,7 +781,10 @@ def test_default_multicategory_gt_upload_update(dataset, own):
     )
 
 
-def test_default_multicategory_gt_upload_ignore(dataset, own):
+def test_default_multicategory_gt_upload_ignore(
+    default_multicategory_dataset, own
+):
+    dataset = default_multicategory_dataset
     default_multicategory_annotation = own(
         TEST_DEFAULT_MULTICATEGORY_ANNOTATIONS[0]
     )

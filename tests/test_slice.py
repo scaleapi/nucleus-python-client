@@ -37,8 +37,6 @@ def slc(CLIENT, dataset):
     CLIENT.delete_slice(slc.id)
 
 
-# TODO(drake): investigate why this only flakes in circleci
-@pytest.mark.skip(reason="Flaky test")
 def test_slice_create_and_delete_and_list(dataset: Dataset):
     ds_items = dataset.items
 
