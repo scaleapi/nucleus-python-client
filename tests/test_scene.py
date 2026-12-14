@@ -307,7 +307,7 @@ def test_scene_upload_async_item_dataset(dataset_non_scene):
 
 
 @pytest.mark.integration
-def test_scene_metadata_update(dataset_scene):
+def test_scene_metadata_update_and_replace(dataset_scene):
     scenes = [
         LidarScene.from_json(scene_json)
         for scene_json in TEST_LIDAR_SCENES[SCENES_KEY]
@@ -329,3 +329,6 @@ def test_scene_metadata_update(dataset_scene):
     updated_scene = dataset_scene.get_scene(scene_ref_id)
     actual_metadata = updated_scene.metadata
     assert expected_new_metadata == actual_metadata
+
+    wait_for_job(dataset_scene.replace_scene_metadata({scene_ref_id: {}}))
+    assert not dataset_scene.get_scene(scene_ref_id).metadata

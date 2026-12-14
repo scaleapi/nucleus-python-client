@@ -600,10 +600,11 @@ def test_dataset_item_metadata_replace(dataset):
     new_metadata = {
         item.reference_id: {"a_new_key": 123} for item in dataset.items
     }
+    new_metadata[items[0].reference_id] = {}
 
     wait_for_job(dataset.replace_item_metadata(new_metadata))
     actual_metadata = {
-        item.reference_id: item.metadata for item in dataset.items
+        item.reference_id: item.metadata or {} for item in dataset.items
     }
 
     assert actual_metadata == new_metadata
