@@ -1,6 +1,12 @@
 import warnings
 from functools import wraps
-from typing import Callable
+from typing import Callable, Optional, Union
+
+PRIVACY_MODE_REFUSED_MESSAGE = (
+    "Privacy mode is no longer supported. If you'd like Nucleus to support privacy mode "
+    "again, please contact Scale. "
+    "Create datasets without privacy mode."
+)
 
 
 def deprecated(msg: str):
@@ -30,3 +36,17 @@ def deprecated(msg: str):
         return wrapper
 
     return decorator
+
+
+def refuse_privacy_mode(
+    name: str, value: Optional[Union[bool, str]], stacklevel: int = 3
+) -> None:
+    if value:
+        raise ValueError(PRIVACY_MODE_REFUSED_MESSAGE)
+    if value is not None:
+        warnings.warn(
+            f"The '{name}' parameter is deprecated and will be removed. "
+            "Privacy mode is no longer supported.",
+            DeprecationWarning,
+            stacklevel=stacklevel,
+        )

@@ -9,7 +9,6 @@ from collections import defaultdict
 from typing import IO, TYPE_CHECKING, Dict, List, Sequence, Tuple, Type, Union
 
 import requests
-from PIL import Image
 from requests.models import HTTPError
 
 from nucleus.annotation import (
@@ -470,11 +469,6 @@ def paginate_generator(
             break
 
 
-def get_image_dimension(image_fpath: str) -> Tuple[int, int]:
-    im = Image.open(image_fpath)
-    return im.size
-
-
 def find_matching_filepaths(
     dirname: str, allowed_file_types: Tuple[str, ...]
 ) -> List[str]:
@@ -497,8 +491,6 @@ def find_matching_filepaths(
 def create_items_from_folder_crawl(
     dirname: str,
     allowed_file_types: Tuple[str, ...],
-    use_privacy_mode: bool,
-    privacy_mode_proxy: str,
 ) -> List[DatasetItem]:
     relative_fpaths = find_matching_filepaths(dirname, allowed_file_types)
 
@@ -506,18 +498,9 @@ def create_items_from_folder_crawl(
     for relative_fpath in relative_fpaths:
         ref_id = relative_fpath
 
-        image_fpath = os.path.join(dirname, relative_fpath)
-        width, height = None, None
-
-        if use_privacy_mode:
-            width, height = get_image_dimension(image_fpath)
-            image_fpath = os.path.join(privacy_mode_proxy, relative_fpath)
-
         item = DatasetItem(
-            image_location=image_fpath,
+            image_location=os.path.join(dirname, relative_fpath),
             reference_id=ref_id,
-            width=width,
-            height=height,
         )
         dataset_items.append(item)
 
