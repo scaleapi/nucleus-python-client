@@ -121,7 +121,6 @@ from .constants import (
     DATASET_ID_KEY,
     DATASET_IDS_KEY,
     DATASET_IS_SCENE_KEY,
-    DATASET_PRIVACY_MODE_KEY,
     DEFAULT_NETWORK_TIMEOUT_SEC,
     DELETED_KEY,
     DESCRIPTION_KEY,
@@ -198,7 +197,7 @@ from .deduplication import (
     DeduplicationResult,
     DeduplicationStats,
 )
-from .deprecation_warning import deprecated
+from .deprecation_warning import deprecated, refuse_privacy_mode
 from .errors import (
     DatasetItemRetrievalError,
     ModelCreationError,
@@ -707,7 +706,7 @@ class NucleusClient:
         self,
         name: str,
         is_scene: Optional[bool] = None,
-        use_privacy_mode: bool = False,
+        use_privacy_mode: Optional[bool] = None,
         item_metadata_schema: Optional[Dict] = None,
         annotation_metadata_schema: Optional[Dict] = None,
     ) -> Dataset:
@@ -722,8 +721,8 @@ class NucleusClient:
             is_scene: Whether the dataset contains strictly :class:`scenes
               <LidarScene>` or :class:`items <DatasetItem>`. This value is immutable.
               Default is False (dataset of items).
-            use_privacy_mode: Whether the images of this dataset should be uploaded to Scale. If set to True,
-              customer will have to adjust their file access policy with Scale.
+            use_privacy_mode: Deprecated. Privacy mode is no longer supported:
+              ``True`` raises ``ValueError``; ``False`` is ignored.
             item_metadata_schema: Dict defining item-level metadata schema, structured as::
 
                 {
@@ -741,6 +740,7 @@ class NucleusClient:
         Returns:
             :class:`Dataset`: The newly created Nucleus dataset as an object.
         """
+        refuse_privacy_mode("use_privacy_mode", use_privacy_mode)
         if is_scene is None:
             warnings.warn(
                 "The default create_dataset('dataset_name', ...) method without the is_scene parameter will be "
@@ -754,7 +754,6 @@ class NucleusClient:
             {
                 NAME_KEY: name,
                 DATASET_IS_SCENE_KEY: is_scene,
-                DATASET_PRIVACY_MODE_KEY: use_privacy_mode,
                 ANNOTATION_METADATA_SCHEMA_KEY: annotation_metadata_schema,
                 ITEM_METADATA_SCHEMA_KEY: item_metadata_schema,
             },
@@ -765,7 +764,7 @@ class NucleusClient:
             self,
             name=name,
             is_scene=is_scene,
-            use_privacy_mode=use_privacy_mode,
+            use_privacy_mode=False,
         )
 
     def delete_dataset(self, dataset_id: str) -> dict:
@@ -2480,8 +2479,8 @@ class NucleusClient:
         self,
         dirname: str,
         dataset_name: Optional[str] = None,
-        use_privacy_mode: bool = False,
-        privacy_mode_proxy: str = "",
+        use_privacy_mode: Optional[bool] = None,
+        privacy_mode_proxy: Optional[str] = None,
         allowed_file_types: Tuple[str, ...] = ("png", "jpg", "jpeg"),
         skip_size_warning: bool = False,
     ) -> Dataset:
@@ -2492,21 +2491,20 @@ class NucleusClient:
         Parameters:
             dirname: Where to look for image files, recursively
             dataset_name: If none is given, the parent folder name is used
-            use_privacy_mode: Whether the dataset should be treated as privacy
-            privacy_mode_proxy: Endpoint that serves image files for privacy mode, ignore if not using privacy mode.
-                The proxy should work based on the relative path of the images in the directory.
+            use_privacy_mode: Deprecated. Privacy mode is no longer supported:
+                ``True`` raises ``ValueError``; ``False`` is ignored.
+            privacy_mode_proxy: Deprecated. A non-empty value raises ``ValueError``.
             allowed_file_types: Which file type extensions to search for, ie: ('jpg', 'png')
             skip_size_warning: If False, it will throw an error if the script globs more than 500 images. This is a safety check in case the dirname has a typo, and grabs too much data.
         """
+        refuse_privacy_mode("use_privacy_mode", use_privacy_mode)
+        refuse_privacy_mode("privacy_mode_proxy", privacy_mode_proxy)
         existing_dirname = self.valid_dirname(dirname)
         folder_name = os.path.basename(existing_dirname.rstrip("/"))
         dataset_name = dataset_name or folder_name
-        dataset = self.create_dataset(
-            name=dataset_name, use_privacy_mode=use_privacy_mode
-        )
+        dataset = self.create_dataset(name=dataset_name)
         job = dataset.add_items_from_dir(
             existing_dirname=existing_dirname,
-            privacy_mode_proxy=privacy_mode_proxy,
             allowed_file_types=allowed_file_types,
             skip_size_warning=skip_size_warning,
         )

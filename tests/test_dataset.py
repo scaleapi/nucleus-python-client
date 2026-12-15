@@ -715,12 +715,9 @@ def test_create_dataset_from_dir_uploads_and_waits():
     )
 
     assert result is dataset
-    client.create_dataset.assert_called_once_with(
-        name="from_dir", use_privacy_mode=False
-    )
+    client.create_dataset.assert_called_once_with(name="from_dir")
     dataset.add_items_from_dir.assert_called_once_with(
         existing_dirname=os.path.join(TEST_LOCAL_TESTDIR, ""),
-        privacy_mode_proxy="",
         allowed_file_types=("png",),
         skip_size_warning=False,
     )

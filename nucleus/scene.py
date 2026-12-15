@@ -14,7 +14,6 @@ from nucleus.constants import (
     POINTCLOUD_LOCATION_KEY,
     REFERENCE_ID_KEY,
     TRACKS_KEY,
-    UPLOAD_TO_SCALE_KEY,
     VIDEO_LOCATION_KEY,
     VIDEO_URL_KEY,
 )
@@ -26,6 +25,7 @@ from .dataset_item import (
     DatasetItemType,
     check_for_duplicate_reference_ids,
 )
+from .deprecation_warning import refuse_privacy_mode
 
 if TYPE_CHECKING:
     from . import NucleusClient
@@ -492,6 +492,8 @@ class VideoScene(ABC):
             Context Attachments may be provided to display the attachments side by side with the dataset
             item in the Detail View by specifying
             `{ "context_attachments": [ { "attachment": 'https://example.com/1' }, { "attachment": 'https://example.com/2' }, ... ] }`.
+        use_privacy_mode (Optional[bool]): Deprecated. Privacy mode is no longer
+            supported: ``True`` raises ``ValueError``; ``False`` is ignored.
 
     Refer to our `guide to uploading video data
     <https://nucleus.scale.com/docs/uploading-video-data>`_ for more info!
@@ -504,9 +506,12 @@ class VideoScene(ABC):
     metadata: Optional[dict] = field(default_factory=dict)
     attachment_type: Optional[str] = None
     tracks: List[Track] = field(default_factory=list)
-    use_privacy_mode: bool = False
+    use_privacy_mode: Optional[bool] = None
 
     def __post_init__(self):
+        refuse_privacy_mode(
+            "use_privacy_mode", self.use_privacy_mode, stacklevel=4
+        )
         if self.attachment_type:
             warnings.warn(
                 "The attachment_type parameter is no longer required and will be deprecated soon.",
@@ -542,10 +547,9 @@ class VideoScene(ABC):
             assert (
                 self.length > 0
             ), "When uploading an array of items scene must have a list of items of length at least 1"
-            if not self.use_privacy_mode:
-                assert (
-                    not self.video_location
-                ), "No video location is accepted when uploading an array of items unless you are using privacy mode"
+            assert (
+                not self.video_location
+            ), "No video location is accepted when uploading an array of items"
             for item in self.items:
                 assert isinstance(
                     item, DatasetItem
@@ -559,7 +563,7 @@ class VideoScene(ABC):
             ), "No frame rate is accepted when uploading a video_location"
             assert (
                 not self.items
-            ), "No list of items is accepted when uploading a video_location unless you are using privacy mode"
+            ), "No list of items is accepted when uploading a video_location"
 
     def add_item(
         self,
@@ -575,10 +579,9 @@ class VideoScene(ABC):
             update: Whether to overwrite the item at the specified index, if it
               exists. Default is False.
         """
-        if not self.use_privacy_mode:
-            assert (
-                not self.video_location
-            ), "Cannot add item to a video without items"
+        assert (
+            not self.video_location
+        ), "Cannot add item to a video without items"
         if index is None:
             index = len(self.items)
         assert (
@@ -597,10 +600,9 @@ class VideoScene(ABC):
 
         Return:
             :class:`DatasetItem`: DatasetItem at the specified index."""
-        if not self.use_privacy_mode:
-            assert (
-                not self.video_location
-            ), "Cannot add item to a video without items"
+        assert (
+            not self.video_location
+        ), "Cannot add item to a video without items"
         if index < 0 or index > len(self.items):
             raise ValueError(
                 f"This scene does not have an item at index {index}"
@@ -613,10 +615,9 @@ class VideoScene(ABC):
         Returns:
             List[:class:`DatasetItem`]: List of DatasetItems, sorted by index ascending.
         """
-        if not self.use_privacy_mode:
-            assert (
-                not self.video_location
-            ), "Cannot add item to a video without items"
+        assert (
+            not self.video_location
+        ), "Cannot add item to a video without items"
         return self.items
 
     def info(self) -> Dict[str, Any]:
@@ -680,9 +681,6 @@ class VideoScene(ABC):
             payload[METADATA_KEY] = self.metadata
         if self.video_location:
             payload[VIDEO_URL_KEY] = self.video_location
-        # needed in order for the backed validation to work
-        if self.use_privacy_mode is not None:
-            payload[UPLOAD_TO_SCALE_KEY] = not self.use_privacy_mode
         if self.items:
             items_payload = [
                 item.to_payload(is_scene=True) for item in self.items

@@ -83,11 +83,14 @@ from .data_transfer_object.scenes_list import ScenesList, ScenesListEntry
 from .dataset_item import (
     DatasetItem,
     check_for_duplicate_reference_ids,
-    check_items_have_dimensions,
 )
 from .dataset_item_uploader import DatasetItemUploader
 from .deduplication import DeduplicationJob
-from .deprecation_warning import deprecated
+from .deprecation_warning import (
+    PRIVACY_MODE_REFUSED_MESSAGE,
+    deprecated,
+    refuse_privacy_mode,
+)
 from .errors import NotFoundError, NucleusAPIError
 from .job import CustomerJobTypes, jobs_status_overview
 from .metadata_manager import (
@@ -235,7 +238,11 @@ class Dataset:
 
     @property
     def use_privacy_mode(self) -> bool:
-        """Whether or not the dataset was created for privacy mode."""
+        """Whether the dataset was created in privacy mode.
+
+        Privacy mode is no longer supported: these datasets can still be read,
+        but uploads to them are refused.
+        """
         if self._use_privacy_mode is not None:
             return self._use_privacy_mode
         response = self._client.make_request(
@@ -748,9 +755,8 @@ class Dataset:
         video_scenes = [item for item in items if isinstance(item, VideoScene)]
 
         check_for_duplicate_reference_ids(dataset_items)
-
         if self.use_privacy_mode:
-            check_items_have_dimensions(dataset_items)
+            raise ValueError(PRIVACY_MODE_REFUSED_MESSAGE)
 
         if dataset_items and (lidar_scenes or video_scenes):
             raise ValueError(
@@ -834,7 +840,6 @@ class Dataset:
             )
 
         for scene in scenes:
-            scene.use_privacy_mode = self.use_privacy_mode
             scene.validate()
 
         check_all_scene_paths_remote(scenes)
@@ -2621,7 +2626,7 @@ class Dataset:
         self,
         dirname: Optional[str] = None,
         existing_dirname: Optional[str] = None,
-        privacy_mode_proxy: str = "",
+        privacy_mode_proxy: Optional[str] = None,
         allowed_file_types: Tuple[str, ...] = ("png", "jpg", "jpeg"),
         skip_size_warning: bool = False,
         update_items: Optional[bool] = None,
@@ -2634,8 +2639,7 @@ class Dataset:
         Args:
             dirname: Where to look for image files, recursively
             existing_dirname: Already validated dirname
-            privacy_mode_proxy: Endpoint that serves image files for privacy mode, ignore if not using privacy mode.
-                The proxy should work based on the relative path of the images in the directory.
+            privacy_mode_proxy: Deprecated. A non-empty value raises ``ValueError``.
             allowed_file_types: Which file type extensions to search for, ie: ('jpg', 'png')
             skip_size_warning: If False, it will throw an error if the script globs more than 500 images. This is a safety check in case the dirname has a typo, and grabs too much data.
             update_items: Deprecated. ``True`` raises ``ValueError``; ``False`` is ignored.
@@ -2648,19 +2652,12 @@ class Dataset:
         """
 
         _refuse_update_flag("update_items", update_items)
-        # fetch dataset use_privacy_mode for existence check
-        if self.use_privacy_mode:
-            assert (
-                privacy_mode_proxy
-            ), "When using privacy mode, must specify a proxy to serve the files"
+        refuse_privacy_mode("privacy_mode_proxy", privacy_mode_proxy)
         if not existing_dirname:
             # ensures path ends with a slash
             existing_dirname = self._client.valid_dirname(dirname)
         items = create_items_from_folder_crawl(
-            existing_dirname,
-            allowed_file_types,
-            self.use_privacy_mode,
-            privacy_mode_proxy,
+            existing_dirname, allowed_file_types
         )
 
         if len(items) > 0:

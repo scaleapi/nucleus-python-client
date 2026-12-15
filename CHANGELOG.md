@@ -5,6 +5,17 @@ All notable changes to the [Nucleus Python Client](https://github.com/scaleapi/n
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.0](https://github.com/scaleapi/nucleus-python-client/releases/tag/v0.25.0) - 2026-12-15
+
+### Changed
+- Privacy mode is no longer supported. `create_dataset(use_privacy_mode=True)`, `create_dataset_from_dir(use_privacy_mode=True)`, a non-empty `privacy_mode_proxy`, `VideoScene(use_privacy_mode=True)` and `Dataset.append` into a privacy-mode dataset raise `ValueError` before sending anything. Passing `use_privacy_mode=False` or an empty `privacy_mode_proxy` still works, with a `DeprecationWarning`; both parameters will be removed. Older SDKs get a 400 from the server only when they ask for privacy mode.
+- The SDK no longer sends `use_privacy_mode` on dataset creation or `upload_to_scale` on video scenes.
+- `Dataset.use_privacy_mode` still reports whether an existing dataset was created in privacy mode; those datasets can still be read.
+
+### Removed
+- `check_items_have_dimensions` and `get_image_dimension`, which only privacy mode used, and the `use_privacy_mode` / `privacy_mode_proxy` parameters of `create_items_from_folder_crawl`.
+- The `UPLOAD_TO_SCALE_KEY` constant.
+
 ## [0.24.0](https://github.com/scaleapi/nucleus-python-client/releases/tag/v0.24.0) - 2026-12-10
 
 ### Added
