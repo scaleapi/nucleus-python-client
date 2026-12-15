@@ -734,8 +734,6 @@ class Dataset:
             :class:`AsyncJob`
         """
         _refuse_update_flag("update", update)
-        if self.use_privacy_mode:
-            raise ValueError(PRIVACY_MODE_REFUSED_MESSAGE)
         if asynchronous is not None:
             warnings.warn(
                 "The 'asynchronous' parameter is deprecated and ignored. "
@@ -757,6 +755,8 @@ class Dataset:
         video_scenes = [item for item in items if isinstance(item, VideoScene)]
 
         check_for_duplicate_reference_ids(dataset_items)
+        if self.use_privacy_mode:
+            raise ValueError(PRIVACY_MODE_REFUSED_MESSAGE)
 
         if dataset_items and (lidar_scenes or video_scenes):
             raise ValueError(
